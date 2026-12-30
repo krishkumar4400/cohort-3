@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<title>Docker Base Images Notes</title>
+<meta name="claude:search" content="Course notes on Docker base images for Node.js: the full Debian image, slim, Alpine and distroless, and the C library underneath them, glibc versus musl. Explains what libc is, dynamic linking, why native modules break on Alpine, DNS and performance differences, image tags and sizes, multi-stage builds that ship on distroless, hardened images, an interactive base image picker, an error decoder, quizzes and interview questions. A course handbook layout on warm paper with a dark sidebar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Fraunces:ital,wght@0,300;0,600;0,700;0,900;1,300;1,900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --ink: #0E0F14;
+  --paper: #F5F2EB;
+  --paper2: #EDE9DF;
+  --paper3: #E4DFD3;
+  --rule: #D4CEBC;
+  --muted: #6B6455;
+  --text: #2A2720;
+  --accent: #C84B1F;
+  --accent2: #1A6B4A;
+  --accent3: #1B4587;
+  --gold: #B8860B;
+  --purple: #7A4FA3;
+  --code-bg: #1A1C24;
+  --code-text: #E2DCCC;
+  --ok: #1A6B4A;
+  --bad: #A63232;
+  --deb: #A8174A;
+  --alp: #1B6FA8;
+  --dl: #1A6B4A;
+}
+:root[data-theme=dark], :root[data-theme=light] { color-scheme: light; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--paper); color: var(--text); font-family: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.7; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+button { font: inherit; }
+:focus-visible { outline: 2px solid var(--accent3); outline-offset: 2px; }
+
+/* ---------- layout ---------- */
+.layout { display: flex; min-height: 100vh; }
+nav.side { width: 264px; flex-shrink: 0; background: var(--ink); position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 30px 0 40px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.15) transparent; z-index: 20; }
+main { flex: 1; max-width: 1060px; padding: 56px 56px 120px; }
+.read { max-width: 780px; }
+.nav-brand { padding: 0 24px 22px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 10px; }
+.nav-brand .logo { font-family: 'Fraunces', Georgia, serif; font-weight: 700; font-size: 19px; color: #fff; letter-spacing: -0.01em; }
+.nav-brand .logo span { color: var(--accent); }
+.nav-brand .sub { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10px; color: rgba(255,255,255,0.4); letter-spacing: 0.06em; margin-top: 4px; }
+.nav-group-label { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 9px; color: rgba(255,255,255,0.3); letter-spacing: 0.12em; text-transform: uppercase; padding: 16px 24px 6px; }
+nav.side a { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: rgba(255,255,255,0.55); text-decoration: none; padding: 8px 24px; border-left: 2px solid transparent; transition: background .15s, color .15s; line-height: 1.4; }
+nav.side a:hover { color: #fff; background: rgba(255,255,255,0.04); }
+nav.side a.active { color: #fff; border-left-color: var(--accent); background: rgba(200,75,31,0.1); }
+.nav-num { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.08); font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 9.5px; border-radius: 4px; flex-shrink: 0; }
+nav.side a:hover .nav-num, nav.side a.active .nav-num { background: var(--accent); color: #fff; }
+.nav-sim { margin: 18px 20px 0; display: flex !important; text-align: center; background: var(--accent); color: #fff !important; border-radius: 8px; padding: 10px 12px !important; border-left: 0 !important; font-weight: 600; justify-content: center; }
+.nav-sim:hover { background: #A93C15 !important; }
+.jump { display: none; gap: 8px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 24px; border-bottom: 1px solid var(--rule); scrollbar-width: thin; }
+.jump a { flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11.5px; color: var(--muted); text-decoration: none; border: 1px solid var(--rule); border-radius: 999px; padding: 6px 12px; background: var(--paper); }
+.jump a:hover { color: var(--ink); border-color: var(--muted); }
+
+/* ---------- hero ---------- */
+.hero { margin-bottom: 64px; padding-bottom: 36px; border-bottom: 1px solid var(--rule); }
+.hero-eyebrow { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 14px; }
+.hero h1 { font-family: 'Fraunces', Georgia, serif; font-size: clamp(34px, 5vw, 56px); font-weight: 900; color: var(--ink); line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 20px; text-wrap: balance; }
+.hero h1 em { font-style: italic; font-weight: 900; color: var(--accent); }
+.hero-desc { font-size: 16.5px; color: var(--muted); max-width: 640px; line-height: 1.65; margin: 0 0 20px; }
+.hero-tags { display: flex; gap: 10px; flex-wrap: wrap; }
+.hero-tag { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11px; color: var(--muted); border: 1px solid var(--rule); padding: 5px 12px; border-radius: 999px; }
+.hero-cta { margin-top: 24px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.btn { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 8px; padding: 10px 18px; min-height: 44px; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; cursor: pointer; text-decoration: none; }
+.btn-accent { background: var(--accent); color: #fff; }
+.btn-accent:hover { background: #A93C15; }
+.btn-ghost { background: transparent; color: var(--ink); border: 1px solid var(--rule); }
+.btn-ghost:hover { border-color: var(--muted); }
+.engine-note { margin-top: 14px; font-size: 13px; color: var(--muted); max-width: 680px; }
+
+/* ---------- sections ---------- */
+.section { margin-bottom: 84px; scroll-margin-top: 20px; }
+.section-header { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 26px; }
+.section-num-big { font-family: 'Fraunces', Georgia, serif; font-size: 48px; font-weight: 900; color: var(--rule); user-select: none; line-height: 1; flex: none; }
+.section-title { font-family: 'Fraunces', Georgia, serif; font-size: 27px; font-weight: 700; color: var(--ink); line-height: 1.2; text-wrap: balance; margin: 0; }
+.section-subtitle { font-size: 13.5px; color: var(--muted); margin-top: 5px; }
+h3 { font-family: 'Fraunces', Georgia, serif; font-size: 19px; font-weight: 600; color: var(--ink); margin: 30px 0 10px; line-height: 1.3; }
+h4 { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11.5px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin: 20px 0 8px; }
+p { margin: 0 0 13px; font-size: 15px; }
+.section p, .section li { max-width: 760px; }
+strong { color: var(--ink); font-weight: 600; }
+ul, ol { padding-left: 22px; margin: 0 0 13px; }
+li { margin-bottom: 6px; font-size: 15px; }
+a { color: var(--accent3); }
+code { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 0.86em; color: var(--accent); background: var(--paper3); border: 1px solid var(--rule); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.deps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+.deps span { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-right: 2px; }
+.deps a { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11px; color: var(--accent3); background: #E8EEF7; border-radius: 999px; padding: 3px 10px; text-decoration: none; }
+.deps a:hover { background: #DCE6F4; }
+.deps em { font-style: normal; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11px; color: var(--muted); background: var(--paper3); border-radius: 999px; padding: 3px 10px; }
+.skip { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 8px; }
+.skip:focus { left: 8px; }
+
+/* ---------- callouts ---------- */
+.concept { background: var(--paper2); border-left: 3px solid var(--accent3); border-radius: 0 8px 8px 0; padding: 15px 20px; margin: 16px 0; max-width: 780px; }
+.concept-label { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 9.5px; color: var(--accent3); text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 6px; }
+.concept p { font-size: 14.5px; color: var(--ink); margin-bottom: 0; }
+.concept p + p { margin-top: 8px; }
+.note, .warn, .tip { border-radius: 8px; padding: 13px 18px; margin: 16px 0; display: flex; gap: 12px; font-size: 14px; max-width: 780px; }
+.note { background: #FEF9EC; border: 1px solid #EDD97A; color: #5C4A00; }
+.note strong { color: #3D3000; }
+.warn { background: #FEF2F2; border: 1px solid #FCA5A5; color: #7F1D1D; }
+.warn strong { color: #7F1D1D; }
+.tip { background: #EAF2EE; border: 1px solid #BFDBCB; color: #164A35; }
+.tip strong { color: #0F3A29; }
+.note p, .warn p, .tip p { margin: 0; font-size: 14px; color: inherit; }
+.note p + p, .warn p + p, .tip p + p { margin-top: 6px; }
+.note-icon { flex-shrink: 0; }
+.note code, .warn code, .tip code { color: inherit; background: rgba(255,255,255,.6); }
+
+/* ---------- code ---------- */
+.code-wrap { background: var(--code-bg); border-radius: 10px; overflow: hidden; margin: 16px 0; max-width: 860px; }
+.code-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 10px 7px 16px; background: rgba(255,255,255,0.04); border-bottom: 1px solid rgba(255,255,255,0.06); }
+.code-label { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10px; color: rgba(255,255,255,0.45); text-transform: uppercase; letter-spacing: 0.06em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-btns { display: flex; gap: 6px; flex: none; }
+.copy-btn { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10.5px; border-radius: 5px; padding: 5px 10px; cursor: pointer; min-height: 30px; color: rgba(255,255,255,0.6); background: transparent; border: 1px solid rgba(255,255,255,0.18); }
+.copy-btn:hover { color: #fff; border-color: rgba(255,255,255,0.4); }
+.code-wrap pre { margin: 0; padding: 15px 20px; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 13px; color: var(--code-text); line-height: 1.75; overflow-x: auto; white-space: pre; tab-size: 2; }
+.k-kw { color: #C87DD9; font-weight: 500; }
+.k-fn { color: #5BA4CF; }
+.k-str { color: #A8C97F; }
+.k-num { color: #F4A261; }
+.k-com { color: #6B7280; font-style: italic; }
+.k-id { color: #E5C07B; }
+.k-err { color: #F28B82; }
+.k-ok { color: #A8C97F; }
+.k-pr { color: #6B7280; user-select: none; }
+.out-block { background: #0A0B0F; }
+.out-block pre { color: #C9C3B4; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 14px; margin: 16px 0; align-items: start; max-width: 860px; }
+.pair > .code-wrap { margin: 0; }
+.cap { font-size: 13px; color: var(--muted); margin: -6px 2px 16px; max-width: 780px; }
+
+/* ---------- tables ---------- */
+.tw { overflow-x: auto; margin: 14px 0; border: 1px solid var(--rule); border-radius: 10px; background: #FFFDF8; max-width: 860px; }
+.tw > table { margin: 0; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); text-align: left; padding: 9px 12px; background: var(--paper3); border-bottom: 1px solid var(--rule); white-space: nowrap; }
+td { padding: 9px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+.compare th { background: var(--ink); color: #fff; font-size: 11px; }
+.compare td:first-child { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.num-col { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.wide { min-width: 720px; }
+.yes { color: var(--ok); font-weight: 600; }
+.no { color: var(--bad); font-weight: 600; }
+.mid { color: #8C6A0C; font-weight: 600; }
+
+/* ---------- roadmap ---------- */
+.ladder { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; margin: 22px 0; }
+.rung { background: #FFFDF8; border: 1px solid var(--rule); border-radius: 12px; padding: 14px 16px 15px; position: relative; text-decoration: none; color: inherit; display: block; transition: border-color .15s; }
+.rung:hover { border-color: var(--muted); }
+.rung .lv { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lc, var(--accent)); font-weight: 600; }
+.rung .nm { font-family: 'Fraunces', Georgia, serif; font-size: 18px; font-weight: 700; color: var(--ink); margin: 2px 0 4px; }
+.rung .kw { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11px; color: var(--text); }
+.rung .bar { position: absolute; left: 16px; right: 16px; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--lc, var(--accent)); opacity: .85; }
+
+/* ---------- stack figure ---------- */
+.fig-wrap { background: #FFFDF8; border: 1px solid var(--rule); border-radius: 12px; padding: 16px; margin: 16px 0; max-width: 860px; }
+.fig-cap { font-size: 13px; color: var(--muted); margin: 10px 2px 0; }
+.stacks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.stack { display: flex; flex-direction: column; gap: 5px; }
+.stack-name { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; font-weight: 600; color: var(--ink); text-align: center; padding-bottom: 4px; border-bottom: 2px solid var(--sc, var(--ink)); margin-bottom: 4px; }
+.blk { border-radius: 7px; padding: 8px 10px; font-size: 12.5px; line-height: 1.35; border: 1px solid var(--rule); background: #fff; }
+.blk b { display: block; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.blk.app { background: #FBF3E4; border-color: #E8D5A8; }
+.blk.rt { background: #E8EEF7; border-color: #C5D3EA; }
+.blk.user { background: var(--paper2); }
+.blk.libc { background: var(--ink); color: #fff; border-color: var(--ink); }
+.blk.libc b { color: rgba(255,255,255,.55); }
+.blk.libc.musl { background: var(--alp); border-color: var(--alp); }
+.blk.empty { background: repeating-linear-gradient(135deg, #fff, #fff 6px, var(--paper2) 6px, var(--paper2) 12px); color: var(--muted); }
+.kernel { margin-top: 12px; background: #3A3D46; color: #fff; border-radius: 8px; padding: 10px 14px; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; text-align: center; }
+.kernel span { color: rgba(255,255,255,.6); }
+
+/* ---------- libc call figure ---------- */
+.calls { display: grid; grid-template-columns: minmax(0,1fr) 30px minmax(0,1fr) 30px minmax(0,1fr); align-items: stretch; gap: 0; }
+.calls .col { border-radius: 10px; padding: 12px 12px 10px; border: 1px solid var(--rule); background: #fff; }
+.calls .col h5 { margin: 0 0 6px; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.calls .col div { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; padding: 3px 0; border-bottom: 1px dashed var(--rule); }
+.calls .col div:last-child { border-bottom: 0; }
+.calls .col.libccol { background: var(--ink); border-color: var(--ink); }
+.calls .col.libccol h5 { color: rgba(255,255,255,.55); }
+.calls .col.libccol div { color: #F2C14E; border-color: rgba(255,255,255,.12); }
+.calls .col.kcol { background: #3A3D46; border-color: #3A3D46; }
+.calls .col.kcol h5 { color: rgba(255,255,255,.55); }
+.calls .col.kcol div { color: #A8C97F; border-color: rgba(255,255,255,.12); }
+.calls .arr { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 18px; }
+
+/* ---------- variant cards ---------- */
+.variants { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 12px; margin: 18px 0; max-width: 980px; }
+.vcard { background: #FFFDF8; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; text-decoration: none; color: inherit; }
+.vcard:hover { border-color: var(--muted); }
+.vhead { padding: 12px 14px 10px; background: var(--vc, var(--ink)); color: #fff; }
+.vhead .vt { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 13px; font-weight: 600; }
+.vhead .vs { font-size: 12px; color: rgba(255,255,255,.75); margin-top: 2px; }
+.vbody { padding: 10px 14px 12px; display: grid; gap: 4px; font-size: 13px; }
+.vrow { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dashed var(--rule); padding: 3px 0; }
+.vrow:last-child { border-bottom: 0; }
+.vrow span:first-child { color: var(--muted); font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding-top: 2px; }
+.vrow span:last-child { text-align: right; font-weight: 500; color: var(--ink); }
+.vuse { padding: 10px 14px 12px; border-top: 1px solid var(--rule); font-size: 13px; background: var(--paper2); margin-top: auto; }
+
+/* ---------- size bars ---------- */
+.bars { display: grid; gap: 9px; }
+.bar-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) 84px; gap: 12px; align-items: center; }
+.bar-label { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+.bar-track { height: 22px; background: var(--paper2); border-radius: 5px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 5px; width: 0; transition: width .9s ease; background: var(--bc, var(--ink)); }
+.bar-fill.approx { background: repeating-linear-gradient(135deg, var(--dl), var(--dl) 6px, #4E9A79 6px, #4E9A79 12px); }
+.bar-val { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12px; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-size: 12.5px; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+
+/* ---------- tag anatomy ---------- */
+.anatomy { display: flex; flex-wrap: wrap; gap: 4px; align-items: flex-end; font-family: 'IBM Plex Mono', ui-monospace, monospace; margin: 18px 0 8px; }
+.anatomy .seg { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.anatomy .seg code { font-size: 18px; padding: 6px 10px; border-radius: 7px; border: 0; background: var(--sg, var(--ink)); color: #fff; }
+.anatomy .seg small { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.anatomy .sep { font-size: 18px; color: var(--muted); padding-bottom: 26px; }
+
+/* ---------- flow ---------- */
+.flow { display: grid; grid-template-columns: minmax(0,1fr) 34px minmax(0,1fr) 34px minmax(0,1fr); align-items: stretch; margin: 18px 0; max-width: 900px; }
+.stage { background: #FFFDF8; border: 1.5px solid var(--ink); border-radius: 12px; overflow: hidden; box-shadow: 4px 4px 0 rgba(14,15,20,.08); }
+.stage-h { background: var(--sc, var(--ink)); color: #fff; padding: 8px 12px; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11.5px; }
+.stage-h b { display: block; font-family: 'Fraunces', Georgia, serif; font-size: 16px; letter-spacing: -0.01em; }
+.stage-b { padding: 10px 12px; font-size: 13px; }
+.stage-b ul { margin: 0; padding-left: 18px; }
+.stage-b li { font-size: 13px; margin-bottom: 3px; }
+.flow .arr { display: flex; align-items: center; justify-content: center; color: var(--accent); font-size: 20px; font-weight: 700; }
+
+/* ---------- quiz ---------- */
+.quiz { border: 2px solid var(--rule); border-radius: 12px; margin: 26px 0; overflow: hidden; background: #fff; max-width: 820px; }
+.quiz-head { padding: 12px 20px; background: var(--ink); color: #fff; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.quiz-q { padding: 16px 20px 4px; font-size: 15px; font-weight: 500; color: var(--ink); }
+.choices { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 12px; padding: 12px 20px 18px; }
+.choice { border: 2px solid var(--rule); border-radius: 10px; background: var(--paper); padding: 13px 14px; cursor: pointer; text-align: left; font-size: 14px; color: var(--text); transition: border-color .15s; min-height: 44px; }
+.choice:hover:not(.locked) { border-color: var(--accent); }
+.choice .ch-label { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10px; color: var(--muted); letter-spacing: 0.08em; display: block; margin-bottom: 5px; }
+.choice.locked { cursor: default; opacity: .8; }
+.choice.correct { border-color: var(--ok); background: #EAF2EE; opacity: 1; }
+.choice.correct .ch-label::after { content: "  ✓ CORRECT"; color: var(--ok); }
+.choice.wrong { border-color: var(--bad); background: #F7EBEA; opacity: 1; animation: shake .3s; }
+.choice.wrong .ch-label::after { content: "  ✗"; color: var(--bad); }
+@keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.qfeedback { display: none; padding: 0 20px 18px; }
+.qfeedback.show { display: block; }
+.qfeedback div { border-radius: 8px; padding: 12px 16px; font-size: 14px; }
+.fb-right { background: #EAF2EE; border: 1px solid #BFDBCB; }
+.fb-wrong { background: #FBF3E4; border: 1px solid #E8D5A8; }
+.qreset { margin: 0 20px 16px; }
+
+/* ---------- errors ---------- */
+details.iq { border: 1px solid var(--rule); border-radius: 10px; background: #FFFDF8; margin-bottom: 8px; max-width: 860px; }
+details.iq summary { cursor: pointer; display: flex; gap: 10px; align-items: baseline; padding: 12px 16px; font-size: 15px; font-weight: 500; color: var(--ink); list-style: none; min-height: 44px; }
+details.iq summary::-webkit-details-marker { display: none; }
+details.iq summary::after { content: '+'; margin-left: auto; font-family: 'IBM Plex Mono', ui-monospace, monospace; color: var(--muted); }
+details.iq[open] summary::after { content: '−'; }
+.iq-n { flex: none; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11px; color: var(--accent); font-weight: 600; }
+.iq-a { padding: 0 16px 14px 46px; }
+.iq-a p, .iq-a li { font-size: 14.5px; }
+.iq-a .code-wrap { margin: 10px 0; }
+details.err summary { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 12.5px; font-weight: 500; color: #7F1D1D; background: #FEF2F2; border-radius: 10px; line-height: 1.5; }
+details.err[open] summary { border-radius: 10px 10px 0 0; }
+details.err summary .tagx { flex: none; font-size: 10px; color: #fff; background: var(--bad); border-radius: 4px; padding: 1px 7px; letter-spacing: .04em; }
+details.err .iq-a { padding: 12px 16px 14px 16px; }
+
+/* ---------- picker ---------- */
+.picker { background: var(--ink); color: #fff; border-radius: 14px; padding: 20px 22px; margin: 20px 0; max-width: 900px; }
+.picker h4 { color: rgba(255,255,255,.55); margin-top: 0; }
+.pq { margin: 0 0 16px; }
+.pq-t { font-size: 14.5px; font-weight: 500; margin-bottom: 8px; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt { border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.04); color: rgba(255,255,255,.85); border-radius: 999px; padding: 7px 14px; min-height: 38px; cursor: pointer; font-size: 13px; }
+.opt:hover { border-color: rgba(255,255,255,.5); }
+.opt[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.presult { background: var(--paper); color: var(--text); border-radius: 10px; padding: 14px 16px; margin-top: 6px; }
+.presult .pr-t { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.presult .pr-pick { font-family: 'Fraunces', Georgia, serif; font-size: 20px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
+.presult ul { margin: 6px 0 4px; }
+.presult li { font-size: 14px; }
+.presult .code-wrap { margin: 10px 0 2px; }
+
+/* ---------- misc ---------- */
+.checklist { list-style: none; padding: 0; max-width: 780px; }
+.checklist li { padding-left: 28px; position: relative; }
+.checklist li::before { content: '✓'; position: absolute; left: 4px; top: 0; color: var(--ok); font-weight: 700; }
+footer { display: flex; justify-content: space-between; padding-top: 20px; margin-top: 40px; border-top: 2px solid var(--rule); font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11px; color: var(--muted); flex-wrap: wrap; gap: 8px; }
+#watermark { position: fixed; inset: 0; z-index: 30; pointer-events: none; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='420' height='300'><text x='50%25' y='50%25' text-anchor='middle' transform='rotate(-30 210 150)' font-family='system-ui, sans-serif' font-size='22' fill='%230E0F14' fill-opacity='0.025'>Base Images · Sheryians</text></svg>"); background-repeat: repeat; }
+.brand-badge { position: fixed; bottom: 20px; left: 290px; z-index: 40; font-family: 'Fraunces', Georgia, serif; font-size: 12px; font-weight: 700; color: var(--muted); opacity: .7; pointer-events: none; }
+.brand-badge span { color: var(--accent); }
+#scoreChip { position: fixed; bottom: 18px; right: 18px; z-index: 41; background: var(--ink); color: #fff; font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 11.5px; border-radius: 999px; padding: 8px 14px; box-shadow: 0 8px 20px rgba(14,15,20,.2); }
+#scoreChip .c { color: #F2C14E; }
+.src-list li { font-size: 13px; }
+
+@media (max-width: 900px) {
+  nav.side { display: none; }
+  main { padding: 28px 18px 120px; max-width: 100%; }
+  .jump { display: flex; position: sticky; top: 0; z-index: 15; background: var(--paper); padding-top: 10px; }
+  .section, #roadmap { scroll-margin-top: 84px; }
+  .brand-badge { left: 20px; }
+  .iq-a { padding-left: 16px; }
+  .flow { grid-template-columns: minmax(0,1fr); }
+  .flow .arr { transform: rotate(90deg); height: 34px; }
+  .calls { grid-template-columns: minmax(0,1fr); }
+  .calls .arr { transform: rotate(90deg); height: 30px; }
+}
+@media (max-width: 640px) {
+  .section-header { gap: 12px; }
+  .section-num-big { font-size: 36px; }
+  .section-title { font-size: 23px; }
+  .choices { grid-template-columns: minmax(0, 1fr); }
+  .code-wrap pre { font-size: 12.5px; padding: 13px 14px; }
+  .brand-badge { display: none; }
+  .stacks { grid-template-columns: minmax(0,1fr); }
+  .bar-row { grid-template-columns: minmax(0,1fr) 72px; }
+  .bar-label { grid-column: 1 / -1; }
+  #scoreChip { bottom: 12px; right: 12px; }
+}
+@media print {
+  nav.side, .jump, #scoreChip, .code-btns, #watermark, .brand-badge, .picker { display: none !important; }
+  main { padding: 0; max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the notes</a>
+<div id="watermark" aria-hidden="true"></div>
+<div class="layout">
+<nav class="side" aria-label="Chapters">
+<div class="nav-brand"><div class="logo">Base<span>Images</span></div><div class="sub">sheryians coding school</div></div>
+<div class="nav-group-label">Why</div>
+<a href="#why"><span class="nav-num">0</span>Why the FROM line matters</a>
+<a href="#inside"><span class="nav-num">1</span>What a base image gives you</a>
+<div class="nav-group-label">Under the hood</div>
+<a href="#libc"><span class="nav-num">2</span>libc: the C library under Node</a>
+<a href="#glibc-musl"><span class="nav-num">3</span>glibc vs musl</a>
+<div class="nav-group-label">The images</div>
+<a href="#family"><span class="nav-num">4</span>The Node image family</a>
+<a href="#debian"><span class="nav-num">5</span>Full &amp; Slim (Debian)</a>
+<a href="#alpine"><span class="nav-num">6</span>Alpine (musl)</a>
+<a href="#distroless"><span class="nav-num">7</span>Distroless</a>
+<div class="nav-group-label">Ship</div>
+<a href="#multistage"><span class="nav-num">8</span>Build fat, ship thin</a>
+<a href="#beyond"><span class="nav-num">9</span>Scratch &amp; hardened images</a>
+<a href="#choose"><span class="nav-num">10</span>Choosing an image</a>
+<div class="nav-group-label">Reference</div>
+<a href="#errors"><span class="nav-num">A</span>Error decoder</a>
+<a href="#interview"><span class="nav-num">B</span>Interview questions</a>
+<a href="#cheatsheet"><span class="nav-num">C</span>Cheat sheet</a>
+<a class="nav-sim" href="#picker">▶ Base image picker</a>
+</nav>
+
+<main id="main">
+<div class="jump" aria-label="Jump to chapter"><a href="#why">0 Why</a><a href="#inside">1 Inside</a><a href="#libc">2 libc</a><a href="#glibc-musl">3 glibc vs musl</a><a href="#family">4 Family</a><a href="#debian">5 Debian</a><a href="#alpine">6 Alpine</a><a href="#distroless">7 Distroless</a><a href="#multistage">8 Multi-stage</a><a href="#beyond">9 Beyond</a><a href="#choose">10 Choose</a><a href="#errors">A Errors</a><a href="#interview">B Interview</a><a href="#cheatsheet">C Cheat sheet</a></div>
+
+<header class="hero">
+  <div class="hero-eyebrow">DevOps Notes · Docker · Base images</div>
+  <h1>Alpine, Slim or Distroless? Pick a base image <em>knowing why</em></h1>
+  <p class="hero-desc">Every Dockerfile starts with <code>FROM</code>, and most of us copy that line without thinking. These notes open up what that one line decides: how big your image is, how many CVEs you ship, whether you get a shell, and which <strong>C library</strong> (glibc or musl) your Node process runs on. That last one is the reason an app that works on <code>node:24-slim</code> can crash on <code>node:24-alpine</code>.</p>
+  <div class="hero-tags">
+    <span class="hero-tag">node:24</span><span class="hero-tag">node:24-slim</span><span class="hero-tag">node:24-alpine</span><span class="hero-tag">distroless/nodejs24</span><span class="hero-tag">glibc</span><span class="hero-tag">musl</span><span class="hero-tag">dynamic linking</span><span class="hero-tag">multi-stage</span>
+  </div>
+  <div class="hero-cta">
+    <a class="btn btn-accent" href="#why">Start with chapter 0</a>
+    <a class="btn btn-ghost" href="#picker">Jump to the picker</a>
+  </div>
+  <p class="engine-note">Examples use Node 24, which most of your projects run today. Node 26 became Active LTS on 28 October 2026, and every tag on this page works the same way with <code>26</code> in place of <code>24</code>. Image sizes are compressed pull sizes for linux/amd64 from Docker Hub, November 2026. They change with every rebuild, so read them as "roughly this big".</p>
+</header>
+
+<section class="section" id="roadmap" aria-labelledby="roadmap-t">
+  <div class="section-header"><div class="section-num-big" aria-hidden="true">→</div><div><h2 class="section-title" id="roadmap-t">The route through this page</h2><div class="section-subtitle">Theory first (chapters 0–3), then the images one by one, then how to ship.</div></div></div>
+  <div class="ladder">
+    <a class="rung" href="#why" style="--lc:#B8860B"><div class="lv">Chapter 0 · Why</div><div class="nm">The FROM line</div><div class="kw">size · CVEs · tools · libc</div><div class="bar"></div></a>
+    <a class="rung" href="#inside" style="--lc:#1B4587"><div class="lv">Chapter 1 · Layers</div><div class="nm">What's inside</div><div class="kw">kernel vs userland</div><div class="bar"></div></a>
+    <a class="rung" href="#libc" style="--lc:#0E0F14"><div class="lv">Chapter 2 · Core idea</div><div class="nm">libc</div><div class="kw">syscalls · dynamic linking · ldd</div><div class="bar"></div></a>
+    <a class="rung" href="#glibc-musl" style="--lc:#7A4FA3"><div class="lv">Chapter 3 · Compare</div><div class="nm">glibc vs musl</div><div class="kw">compat · DNS · speed</div><div class="bar"></div></a>
+    <a class="rung" href="#family" style="--lc:#C84B1F"><div class="lv">Chapter 4 · Tags</div><div class="nm">Node image family</div><div class="kw">tag anatomy · sizes</div><div class="bar"></div></a>
+    <a class="rung" href="#debian" style="--lc:#A8174A"><div class="lv">Chapter 5 · glibc</div><div class="nm">Full &amp; Slim</div><div class="kw">bookworm · trixie · apt</div><div class="bar"></div></a>
+    <a class="rung" href="#alpine" style="--lc:#1B6FA8"><div class="lv">Chapter 6 · musl</div><div class="nm">Alpine</div><div class="kw">apk · BusyBox · native modules</div><div class="bar"></div></a>
+    <a class="rung" href="#distroless" style="--lc:#1A6B4A"><div class="lv">Chapter 7 · No shell</div><div class="nm">Distroless</div><div class="kw">nonroot · debug · no npm</div><div class="bar"></div></a>
+    <a class="rung" href="#multistage" style="--lc:#8A5A12"><div class="lv">Chapter 8 · Ship</div><div class="nm">Build fat, ship thin</div><div class="kw">multi-stage · the libc rule</div><div class="bar"></div></a>
+    <a class="rung" href="#choose" style="--lc:#A63232"><div class="lv">Chapter 9–10 · Decide</div><div class="nm">Choosing</div><div class="kw">hardened images · picker</div><div class="bar"></div></a>
+  </div>
+</section>
+
+<!-- ============================================================ 00 -->
+<section class="section" id="why" aria-labelledby="why-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">00</div><div><h2 class="section-title" id="why-t">Why the FROM line matters</h2><div class="section-subtitle">Same Express app, three FROM lines, very different images</div><div class="deps"><span>You need</span><em>Dockerfile basics</em><em>layers &amp; caching</em></div></div></div>
+
+<div class="read">
+<p>Take the tiny Express API you've Dockerized in class. Only the first line changes between these three Dockerfiles:</p>
+</div>
+
+<div class="pair">
+<div class="code-wrap"><div class="code-header"><span class="code-label">A · Full image</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-kw">FROM</span> node:24
+<span class="k-kw">WORKDIR</span> /app
+<span class="k-kw">COPY</span> package*.json ./
+<span class="k-kw">RUN</span> npm ci --omit=dev
+<span class="k-kw">COPY</span> . .
+<span class="k-kw">CMD</span> [<span class="k-str">"node"</span>, <span class="k-str">"server.js"</span>]</pre></div>
+<div class="code-wrap"><div class="code-header"><span class="code-label">B · Alpine</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-kw">FROM</span> node:24-alpine
+<span class="k-kw">WORKDIR</span> /app
+<span class="k-kw">COPY</span> package*.json ./
+<span class="k-kw">RUN</span> npm ci --omit=dev
+<span class="k-kw">COPY</span> . .
+<span class="k-kw">CMD</span> [<span class="k-str">"node"</span>, <span class="k-str">"server.js"</span>]</pre></div>
+</div>
+
+<div class="read">
+<p>The app code is identical, but the base images are not even close:</p>
+<ul>
+  <li><strong>Size.</strong> <code>node:24</code> is about 410 MB to pull. <code>node:24-alpine</code> is about 62 MB. That's a 6–7× difference before you add a single line of your code.</li>
+  <li><strong>Speed.</strong> Every new server, every Kubernetes pod on a fresh node and every CI run pulls this image. Smaller images start faster when your app needs to scale up quickly.</li>
+  <li><strong>Security.</strong> Every package in the image is something a scanner can flag. The full image ships compilers, image libraries and database client libraries your API never uses, and each one can carry CVEs.</li>
+  <li><strong>Tools.</strong> Can you <code>docker exec</code> in and run <code>bash</code>? <code>curl</code>? <code>apt-get</code>? That depends entirely on the base.</li>
+  <li><strong>Compatibility.</strong> The hidden one. Alpine uses a different C library (musl) from Debian (glibc). Most of the time you won't notice. When you do notice, it's a confusing crash in production.</li>
+</ul>
+</div>
+
+<div class="concept"><div class="concept-label">Core idea</div><p>Choosing a base image is a trade-off between <strong>size</strong>, <strong>security</strong>, <strong>convenience</strong> and <strong>compatibility</strong>. No image wins on all four. The goal of these notes is that you can explain which one you picked and what you gave up.</p></div>
+
+<h3>Compressed vs uncompressed size</h3>
+<div class="read">
+<p>Two different numbers float around, so don't be surprised when they don't match:</p>
+<ul>
+  <li><strong>Compressed size</strong> is what Docker Hub shows and what travels over the network during <code>docker pull</code>. All sizes on this page are compressed.</li>
+  <li><strong>Uncompressed size</strong> is what <code>docker image ls</code> shows: the layers unpacked on disk. It's usually several times bigger (often 3–4×).</li>
+</ul>
+</div>
+
+<div class="quiz" data-quiz>
+  <div class="quiz-head">Quick check · Chapter 0</div>
+  <div class="quiz-q">Your teammate says "Alpine is always better because it's smaller". What's the best reply?</div>
+  <div class="choices">
+    <button class="choice" type="button" data-correct><span class="ch-label">A</span>Smaller is good, but Alpine uses musl instead of glibc, so compatibility is the price you pay</button>
+    <button class="choice" type="button"><span class="ch-label">B</span>Agreed, size is the only thing that matters in production</button>
+    <button class="choice" type="button"><span class="ch-label">C</span>Alpine images are actually bigger once uncompressed</button>
+    <button class="choice" type="button"><span class="ch-label">D</span>Alpine can't run Node.js at all</button>
+  </div>
+  <div class="qfeedback"><div class="fb-right"><strong>Right.</strong> Size is one of four trade-offs. Alpine wins on size but changes the C library underneath Node, and that can break native modules.</div><div class="fb-wrong"><strong>Not quite.</strong> Alpine runs Node fine and stays small uncompressed too. The real cost is that it uses musl libc instead of glibc. Size is only one of four trade-offs.</div></div>
+</div>
+</section>
+
+<!-- ============================================================ 01 -->
+<section class="section" id="inside" aria-labelledby="inside-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">01</div><div><h2 class="section-title" id="inside-t">What a base image actually gives you</h2><div class="section-subtitle">Containers borrow the kernel. The image brings everything else.</div><div class="deps"><span>Builds on</span><a href="#why">Chapter 0</a></div></div></div>
+
+<div class="read">
+<p>Remember containers vs VMs: a container <strong>does not have its own kernel</strong>. Every container on a machine shares the host's Linux kernel. So when you write <code>FROM debian</code> or <code>FROM alpine</code>, you are not getting "a Debian OS". You are getting Debian's <strong>userland</strong>: the files that sit on top of a kernel.</p>
+<p>A Linux userland is mostly a folder tree: <code>/bin</code> with programs like <code>sh</code> and <code>ls</code>, <code>/etc</code> with config, <code>/lib</code> with shared libraries, and a package manager to install more. The most important file in <code>/lib</code> is the <strong>C library</strong>. Every program on the system, including <code>node</code>, depends on it.</p>
+</div>
+
+<div class="fig-wrap" role="img" aria-label="Three image stacks side by side, all sitting on one shared host kernel. node:24-slim: your app, Node and npm, Debian userland with bash, apt and coreutils, then glibc. node:24-alpine: your app, Node and npm built for musl, BusyBox and apk, then musl libc. distroless nodejs24: your app, Node only with no npm, CA certificates and timezone data, an empty slot where a shell and package manager would be, then glibc.">
+  <div class="stacks">
+    <div class="stack" style="--sc:var(--deb)">
+      <div class="stack-name">node:24-slim</div>
+      <div class="blk app"><b>Your layers</b>server.js + node_modules</div>
+      <div class="blk rt"><b>Runtime</b>node + npm (glibc build)</div>
+      <div class="blk user"><b>Userland</b>bash · apt · coreutils</div>
+      <div class="blk libc"><b>C library</b>glibc</div>
+    </div>
+    <div class="stack" style="--sc:var(--alp)">
+      <div class="stack-name">node:24-alpine</div>
+      <div class="blk app"><b>Your layers</b>server.js + node_modules</div>
+      <div class="blk rt"><b>Runtime</b>node + npm (musl build)</div>
+      <div class="blk user"><b>Userland</b>BusyBox sh · apk</div>
+      <div class="blk libc musl"><b>C library</b>musl</div>
+    </div>
+    <div class="stack" style="--sc:var(--dl)">
+      <div class="stack-name">distroless/nodejs24</div>
+      <div class="blk app"><b>Your layers</b>dist/ + node_modules</div>
+      <div class="blk rt"><b>Runtime</b>node only (no npm)</div>
+      <div class="blk empty"><b>Userland</b>CA certs · tzdata · no shell, no apt</div>
+      <div class="blk libc"><b>C library</b>glibc</div>
+    </div>
+  </div>
+  <div class="kernel">Host Linux kernel <span>· shared by every container on the machine · not part of any image</span></div>
+  <p class="fig-cap">The kernel is the same for all three. What changes is everything above it, and the most important difference is the bottom block of each image: the C library.</p>
+</div>
+
+<div class="note"><span class="note-icon">💡</span><p><strong>Docker Desktop on Mac and Windows</strong> runs a small Linux VM behind the scenes, and your containers share <em>that</em> VM's kernel. On an M-series Mac the VM is arm64, so you pull arm64 images by default. Same idea, different CPU architecture.</p></div>
+
+<div class="quiz" data-quiz>
+  <div class="quiz-head">Quick check · Chapter 1</div>
+  <div class="quiz-q">Which of these comes from the base image and not from the host?</div>
+  <div class="choices">
+    <button class="choice" type="button"><span class="ch-label">A</span>The Linux kernel</button>
+    <button class="choice" type="button" data-correct><span class="ch-label">B</span>The C library (glibc or musl)</button>
+    <button class="choice" type="button"><span class="ch-label">C</span>The CPU scheduler</button>
+    <button class="choice" type="button"><span class="ch-label">D</span>The network card driver</button>
+  </div>
+  <div class="qfeedback"><div class="fb-right"><strong>Right.</strong> The kernel, scheduler and drivers belong to the host. The C library is a file inside the image, in <code>/lib</code>.</div><div class="fb-wrong"><strong>Not quite.</strong> Kernel, scheduler and drivers are all part of the host kernel, which every container shares. The C library is a userland file that comes from the image.</div></div>
+</div>
+</section>
+
+<!-- ============================================================ 02 -->
+<section class="section" id="libc" aria-labelledby="libc-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">02</div><div><h2 class="section-title" id="libc-t">libc: the C library under Node</h2><div class="section-subtitle">What it does, why Node needs it, and how to see the link</div><div class="deps"><span>Builds on</span><a href="#inside">Chapter 1</a></div></div></div>
+
+<div class="read">
+<h3>Node is a C++ program</h3>
+<p>You write JavaScript, but the <code>node</code> binary itself is compiled C++ (V8, libuv and friends). When your code does <code>fs.readFile()</code>, <code>dns.lookup()</code> or allocates a big Buffer, that call eventually needs the kernel: open a file, ask the network, get memory.</p>
+<p>Programs almost never talk to the kernel directly. They call functions from the <strong>C standard library</strong>, called <strong>libc</strong>, and libc turns those calls into <strong>system calls</strong> (syscalls), the kernel's own API.</p>
+</div>
+
+<div class="fig-wrap" role="img" aria-label="Three columns connected by arrows. Your Node code calls fs.readFile, dns.lookup, new Buffer and new Worker. libc provides open and read, getaddrinfo, malloc, and pthread_create. The kernel receives the syscalls openat and read, socket, sendto and recvfrom, mmap and brk, and clone.">
+  <div class="calls">
+    <div class="col"><h5>Your Node code</h5><div>fs.readFile()</div><div>dns.lookup()</div><div>Buffer.alloc()</div><div>new Worker()</div></div>
+    <div class="arr">→</div>
+    <div class="col libccol"><h5>libc (in the image)</h5><div>open(), read()</div><div>getaddrinfo()</div><div>malloc()</div><div>pthread_create()</div></div>
+    <div class="arr">→</div>
+    <div class="col kcol"><h5>Kernel syscalls (host)</h5><div>openat, read</div><div>socket, sendto…</div><div>mmap, brk</div><div>clone</div></div>
+  </div>
+  <p class="fig-cap">Two everyday examples: <code>dns.lookup()</code> resolves hostnames through libc's <code>getaddrinfo()</code>, and memory allocation goes through libc's <code>malloc()</code>. So DNS behaviour and allocation speed depend on which libc your image has.</p>
+</div>
+
+<div class="concept"><div class="concept-label">Definition</div><p><strong>libc</strong> is the shared library that almost every Linux program uses to talk to the kernel. It provides file I/O, memory allocation, threads, DNS lookups, string functions, time zones and more.</p><p>There is more than one implementation. The two you'll meet in containers are <strong>glibc</strong> (GNU C Library: Debian, Ubuntu, RHEL, distroless) and <strong>musl</strong> (Alpine).</p></div>
+
+<h3>Dynamic linking: the binary doesn't carry libc</h3>
+<div class="read">
+<p>When <code>node</code> is compiled, libc is <strong>not</strong> copied inside it. The binary just records "I need <code>libc.so.6</code>, and here's the loader that will find it for me". At startup, a small program called the <strong>dynamic loader</strong> finds those libraries on disk and connects them. This is <strong>dynamic linking</strong>.</p>
+<p>You can see the list with <code>ldd</code>. Try it on the slim image:</p>
+</div>
+
+<div class="code-wrap"><div class="code-header"><span class="code-label">terminal · which libraries does node need?</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-pr">$ </span>docker run --rm node:24-slim ldd /usr/local/bin/node</pre></div>
+<div class="code-wrap out-block"><div class="code-header"><span class="code-label">output · amd64 · trimmed, addresses removed</span></div><pre>libstdc++.so.6 => /lib/x86_64-linux-gnu/libstdc++.so.6
+libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6
+libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
+<span class="k-id">libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6</span>          <span class="k-com">← glibc</span>
+<span class="k-id">/lib64/ld-linux-x86-64.so.2</span>                          <span class="k-com">← glibc's dynamic loader</span></pre></div>
+
+<div class="read">
+<p>Two names to remember: <code>libc.so.6</code> is glibc itself, and <code>ld-linux-x86-64.so.2</code> is glibc's loader. On Alpine, both are replaced by one musl file, <code>/lib/ld-musl-x86_64.so.1</code> (or <code>ld-musl-aarch64.so.1</code> on arm64).</p>
+</div>
+
+<h3>So what happens if a binary was built for the other libc?</h3>
+<div class="read">
+<p>Imagine a <code>.node</code> native addon compiled on Debian against glibc ends up inside an Alpine container. It asks for <code>ld-linux-x86-64.so.2</code> and <code>libc.so.6</code>. Those files don't exist on Alpine, and even with a shim, glibc-only functions (like <code>__snprintf_chk</code>) may be missing. You get errors like:</p>
+</div>
+<div class="code-wrap out-block"><div class="code-header"><span class="code-label">typical errors on Alpine</span></div><pre><span class="k-err">Error: Error loading shared library ld-linux-x86-64.so.2: No such file or directory</span>
+<span class="k-err">  (needed by /app/node_modules/some-native-pkg/build/Release/addon.node)</span>
+
+<span class="k-err">Error relocating /app/node_modules/…/binding.node: __snprintf_chk: symbol not found</span></pre></div>
+
+<div class="warn"><span class="note-icon">⚠️</span><p><strong>The confusing one:</strong> if a whole program (not an addon) was built for glibc and you run it on Alpine, you get <code>exec /app/tool: no such file or directory</code> even though <code>ls</code> shows the file right there. The "missing file" is the glibc <em>loader</em>, not your program.</p></div>
+
+<h3>Find out which libc an image uses</h3>
+<div class="code-wrap"><div class="code-header"><span class="code-label">terminal</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-com"># glibc images: prints the glibc version</span>
+<span class="k-pr">$ </span>docker run --rm node:24-slim ldd --version
+<span class="k-ok">ldd (Debian GLIBC 2.36-9+deb12u…) 2.36</span>
+
+<span class="k-com"># musl images: musl's ldd prints its own banner</span>
+<span class="k-pr">$ </span>docker run --rm node:24-alpine ldd --version
+<span class="k-ok">musl libc (x86_64)</span>
+<span class="k-ok">Version 1.2.x</span>
+
+<span class="k-com"># works everywhere that has a shell</span>
+<span class="k-pr">$ </span>docker run --rm node:24-alpine sh -c 'cat /etc/os-release; ls /lib/ld-*'</pre></div>
+<p class="cap">Exact patch numbers differ with every rebuild. On an arm64 Mac you'll see <code>aarch64</code> instead of <code>x86_64</code>.</p>
+
+<div class="tip"><span class="note-icon">✅</span><p><strong>Node can tell you too.</strong> <code>process.report.getReport().header.glibcVersionRuntime</code> returns the glibc version, or <code>undefined</code> on musl. Some npm packages use exactly this check to decide which prebuilt binary to load.</p></div>
+
+<div class="quiz" data-quiz>
+  <div class="quiz-head">Quick check · Chapter 2</div>
+  <div class="quiz-q">A Go binary built on Ubuntu (with cgo on) fails on Alpine with "no such file or directory", but <code>ls</code> shows it exists. What is missing?</div>
+  <div class="choices">
+    <button class="choice" type="button"><span class="ch-label">A</span>Execute permission on the file</button>
+    <button class="choice" type="button" data-correct><span class="ch-label">B</span>glibc's dynamic loader, ld-linux-x86-64.so.2</button>
+    <button class="choice" type="button"><span class="ch-label">C</span>The Go runtime</button>
+    <button class="choice" type="button"><span class="ch-label">D</span>The Linux kernel headers</button>
+  </div>
+  <div class="qfeedback"><div class="fb-right"><strong>Right.</strong> The binary names glibc's loader as its interpreter. Alpine only has musl's loader, so the kernel can't start it and reports the loader as "not found".</div><div class="fb-wrong"><strong>Not quite.</strong> A missing permission gives "permission denied". The real culprit is the dynamic loader the binary asks for: <code>ld-linux-x86-64.so.2</code> exists on glibc systems only.</div></div>
+</div>
+</section>
+
+<!-- ============================================================ 03 -->
+<section class="section" id="glibc-musl" aria-labelledby="gm-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">03</div><div><h2 class="section-title" id="gm-t">glibc vs musl</h2><div class="section-subtitle">Same job, different design goals</div><div class="deps"><span>Builds on</span><a href="#libc">Chapter 2</a></div></div></div>
+
+<div class="read">
+<p><strong>glibc</strong> is the C library of the GNU project. It's big, has been tuned for performance on every CPU for decades, and is what almost all Linux servers use. When a library author ships a "Linux binary", they nearly always mean "a glibc binary".</p>
+<p><strong>musl</strong> is a much smaller C library designed to be simple, correct and easy to link statically. Alpine Linux uses it, which is a large part of why Alpine is so small.</p>
+</div>
+
+<div class="tw"><table class="compare wide">
+  <thead><tr><th>Point</th><th>glibc</th><th>musl</th><th>What it means for your Node app</th></tr></thead>
+  <tbody>
+    <tr><td>Used by</td><td>Debian, Ubuntu, RHEL, Amazon Linux, distroless, Wolfi</td><td>Alpine</td><td>"Linux" in docs and npm prebuilds usually means glibc</td></tr>
+    <tr><td>Design goal</td><td>Features, speed, compatibility</td><td>Small, simple, standards-correct</td><td>musl is part of why Alpine is tiny</td></tr>
+    <tr><td>Prebuilt binaries</td><td>Almost every package ships one</td><td>Only some packages ship a separate musl build</td><td>Native modules may need compiling, or may just fail</td></tr>
+    <tr><td>Node.js support</td><td>Tier 1, the main target</td><td>Experimental tier (amd64 builds are tested; other architectures aren't tested before release)</td><td>Alpine images can lag behind Debian ones for security releases</td></tr>
+    <tr><td>DNS resolver</td><td>Asks nameservers one by one; handles large answers over TCP</td><td>Asks all nameservers in parallel; TCP fallback only since musl 1.2.4 (Alpine 3.18+). Treats the search list differently</td><td>Old Alpine images had real DNS bugs in Kubernetes. Use a current Alpine</td></tr>
+    <tr><td>Memory allocator</td><td>Fast, tuned for many threads</td><td>Simpler; can be much slower under heavy multi-threaded allocation</td><td>A normal Express API rarely notices. Build tools and CPU-heavy apps can</td></tr>
+    <tr><td>Backward compatible?</td><td>Yes. Built on an older glibc runs on a newer one, not the other way round</td><td>Different ABI from glibc entirely</td><td>Build and run stages must use the same libc (chapter 8)</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Native modules: where students actually hit this</h3>
+<div class="read">
+<p>Most npm packages are pure JavaScript, so they don't care about libc. A few packages contain compiled C/C++ or Rust code (a <code>.node</code> file). Those are <strong>native modules</strong>, and each compiled file is built for one OS, one CPU and one libc. Common examples: <code>sharp</code> (images), <code>bcrypt</code>, <code>canvas</code>, and the build tools <code>@swc/core</code> and <code>rollup</code>.</p>
+<p>Good packages publish separate builds and npm installs the one that matches your machine. <code>sharp</code>, for example, publishes <code>@img/sharp-linux-x64</code> for glibc and <code>@img/sharp-linuxmusl-x64</code> for musl. That's why the libc of the machine that runs <code>npm install</code> matters.</p>
+</div>
+
+<div class="warn"><span class="note-icon">⚠️</span><p><strong>The classic mistake:</strong> running <code>npm install</code> on your Mac or Ubuntu laptop, then <code>COPY . .</code> with your local <code>node_modules</code> into an Alpine image. The native binaries inside were picked for your laptop, not for musl. Always put <code>node_modules</code> in <code>.dockerignore</code> and run <code>npm ci</code> <em>inside</em> the image.</p></div>
+
+<div class="note"><span class="note-icon">💡</span><p><strong>Pure-JS escape hatch:</strong> if a native module gives you trouble on Alpine, check whether a pure-JS alternative exists. <code>bcryptjs</code> instead of <code>bcrypt</code> is the usual example: slower hashing, zero libc problems.</p></div>
+
+<div class="quiz" data-quiz>
+  <div class="quiz-head">Quick check · Chapter 3</div>
+  <div class="quiz-q">You run <code>npm ci</code> inside a <code>node:24-slim</code> stage, then copy <code>node_modules</code> into a <code>node:24-alpine</code> final stage. Your app uses <code>sharp</code>. What happens?</div>
+  <div class="choices">
+    <button class="choice" type="button"><span class="ch-label">A</span>Works fine, npm packages are cross-platform</button>
+    <button class="choice" type="button" data-correct><span class="ch-label">B</span>sharp fails to load: the glibc build was installed, but the runtime is musl</button>
+    <button class="choice" type="button"><span class="ch-label">C</span>Docker refuses to build because the stages differ</button>
+    <button class="choice" type="button"><span class="ch-label">D</span>Alpine automatically recompiles sharp at startup</button>
+  </div>
+  <div class="qfeedback"><div class="fb-right"><strong>Right.</strong> npm picked <code>@img/sharp-linux-x64</code> (glibc) in the slim stage. Alpine needs <code>@img/sharp-linuxmusl-x64</code>. Install where you run, or keep both stages on the same libc.</div><div class="fb-wrong"><strong>Not quite.</strong> Docker happily copies files between any stages and nothing recompiles at runtime. sharp's compiled binary was chosen for glibc, so it can't load on musl.</div></div>
+</div>
+</section>
+
+<!-- ============================================================ 04 -->
+<section class="section" id="family" aria-labelledby="family-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">04</div><div><h2 class="section-title" id="family-t">The Node image family</h2><div class="section-subtitle">Reading a tag, and what each variant costs</div><div class="deps"><span>Builds on</span><a href="#glibc-musl">Chapter 3</a></div></div></div>
+
+<h3>Anatomy of a tag</h3>
+<div class="anatomy" aria-label="Tag node:24.11-trixie-slim broken into parts: node is the repository, 24.11 is the Node version, trixie is the Debian release, slim is the variant">
+  <div class="seg" style="--sg:#3A3D46"><code>node</code><small>repository</small></div><div class="sep">:</div>
+  <div class="seg" style="--sg:var(--accent)"><code>24.11</code><small>Node version</small></div><div class="sep">-</div>
+  <div class="seg" style="--sg:var(--deb)"><code>trixie</code><small>base distro</small></div><div class="sep">-</div>
+  <div class="seg" style="--sg:var(--accent3)"><code>slim</code><small>variant</small></div>
+</div>
+<div class="read">
+<ul>
+  <li><strong>Version:</strong> <code>24</code> (latest 24.x), <code>24.11</code> or <code>24.11.1</code>. <code>lts</code> always follows the current Active LTS, so it jumps to a new major version without warning.</li>
+  <li><strong>Distro:</strong> <code>bookworm</code> is Debian 12 (glibc 2.36), <code>trixie</code> is Debian 13 (glibc 2.41), <code>alpine3.24</code> is Alpine with musl.</li>
+  <li><strong>Variant:</strong> nothing (full), <code>slim</code>, or <code>alpine</code>.</li>
+</ul>
+<p>When these notes were written, <code>node:24</code> and <code>node:24-bookworm</code> were the exact same image (same size to the byte). The default Debian release behind the short tag will move to a newer one at some point, so in production name the distro yourself: <code>node:24-bookworm-slim</code> or <code>node:24-trixie-slim</code>. Then the OS under your app never changes by surprise.</p>
+</div>
+
+<h3>The variants at a glance</h3>
+<div class="variants">
+  <a class="vcard" href="#debian" style="--vc:var(--deb)">
+    <div class="vhead"><div class="vt">node:24</div><div class="vs">Full Debian (buildpack-deps)</div></div>
+    <div class="vbody">
+      <div class="vrow"><span>libc</span><span>glibc</span></div>
+      <div class="vrow"><span>Shell</span><span>bash</span></div>
+      <div class="vrow"><span>Pkg mgr</span><span>apt</span></div>
+      <div class="vrow"><span>Extras</span><span>gcc, make, git, curl</span></div>
+      <div class="vrow"><span>Pull size</span><span>~410 MB</span></div>
+    </div>
+    <div class="vuse"><strong>Use for:</strong> build stages and CI where native modules must compile.</div>
+  </a>
+  <a class="vcard" href="#debian" style="--vc:#7E1238">
+    <div class="vhead"><div class="vt">node:24-slim</div><div class="vs">Minimal Debian</div></div>
+    <div class="vbody">
+      <div class="vrow"><span>libc</span><span>glibc</span></div>
+      <div class="vrow"><span>Shell</span><span>bash</span></div>
+      <div class="vrow"><span>Pkg mgr</span><span>apt</span></div>
+      <div class="vrow"><span>Extras</span><span>none (no curl, no git)</span></div>
+      <div class="vrow"><span>Pull size</span><span>~81 MB</span></div>
+    </div>
+    <div class="vuse"><strong>Use for:</strong> the safe production default when you want a shell.</div>
+  </a>
+  <a class="vcard" href="#alpine" style="--vc:var(--alp)">
+    <div class="vhead"><div class="vt">node:24-alpine</div><div class="vs">Alpine Linux</div></div>
+    <div class="vbody">
+      <div class="vrow"><span>libc</span><span>musl</span></div>
+      <div class="vrow"><span>Shell</span><span>BusyBox sh</span></div>
+      <div class="vrow"><span>Pkg mgr</span><span>apk</span></div>
+      <div class="vrow"><span>Extras</span><span>none (no bash, no git)</span></div>
+      <div class="vrow"><span>Pull size</span><span>~62 MB</span></div>
+    </div>
+    <div class="vuse"><strong>Use for:</strong> pure-JS apps where size matters and you've tested on musl.</div>
+  </a>
+  <a class="vcard" href="#distroless" style="--vc:var(--dl)">
+    <div class="vhead"><div class="vt">distroless/nodejs24</div><div class="vs">gcr.io · Debian 13 based</div></div>
+    <div class="vbody">
+      <div class="vrow"><span>libc</span><span>glibc</span></div>
+      <div class="vrow"><span>Shell</span><span>none</span></div>
+      <div class="vrow"><span>Pkg mgr</span><span>none</span></div>
+      <div class="vrow"><span>Extras</span><span>no npm either</span></div>
+      <div class="vrow"><span>Pull size</span><span>~45–50 MB</span></div>
+    </div>
+    <div class="vuse"><strong>Use for:</strong> the final stage of a multi-stage build in production.</div>
+  </a>
+</div>
+
+<h3>Pull sizes, side by side</h3>
+<div class="fig-wrap">
+  <div class="bars" id="sizeBars">
+    <div class="bar-row"><div class="bar-label">node:24-trixie</div><div class="bar-track"><div class="bar-fill" data-mb="441.6" style="--bc:var(--deb)"></div></div><div class="bar-val">441.6 MB</div></div>
+    <div class="bar-row"><div class="bar-label">node:24 (= bookworm)</div><div class="bar-track"><div class="bar-fill" data-mb="410.0" style="--bc:var(--deb)"></div></div><div class="bar-val">410.0 MB</div></div>
+    <div class="bar-row"><div class="bar-label">node:24-trixie-slim</div><div class="bar-track"><div class="bar-fill" data-mb="82.7" style="--bc:#7E1238"></div></div><div class="bar-val">82.7 MB</div></div>
+    <div class="bar-row"><div class="bar-label">node:24-slim</div><div class="bar-track"><div class="bar-fill" data-mb="81.1" style="--bc:#7E1238"></div></div><div class="bar-val">81.1 MB</div></div>
+    <div class="bar-row"><div class="bar-label">node:24-alpine</div><div class="bar-track"><div class="bar-fill" data-mb="62.5" style="--bc:var(--alp)"></div></div><div class="bar-val">62.5 MB</div></div>
+    <div class="bar-row"><div class="bar-label">distroless/nodejs24-debian13</div><div class="bar-track"><div class="bar-fill approx" data-mb="47"></div></div><div class="bar-val">≈ 45–50 MB</div></div>
+  </div>
+  <div class="legend"><span><i style="background:var(--deb)"></i>Debian full</span><span><i style="background:#7E1238"></i>Debian slim</span><span><i style="background:var(--alp)"></i>Alpine</span><span><i style="background:repeating-linear-gradient(135deg,var(--dl),var(--dl) 3px,#4E9A79 3px,#4E9A79 6px)"></i>Distroless (approximate)</span></div>
+  <p class="fig-cap">Compressed linux/amd64 sizes from Docker Hub, November 2026. The distroless figure is an estimate from comparable builds, since gcr.io doesn't publish the same number. The big drop is full → slim: that's the compilers and dev libraries leaving. Slim → Alpine saves another ~20 MB.</p>
+</div>
+
+<div class="tip"><span class="note-icon">✅</span><p><strong>Where does the rest go?</strong> Node itself is a big binary (tens of MB). That's why no Node image can get anywhere near Alpine's ~3–5 MB bare base. After slim, you're mostly trimming around the Node runtime, not removing large chunks.</p></div>
+
+<div class="quiz" data-quiz>
+  <div class="quiz-head">Quick check · Chapter 4</div>
+  <div class="quiz-q">Why is <code>FROM node:lts-slim</code> risky in a production Dockerfile?</div>
+  <div class="choices">
+    <button class="choice" type="button"><span class="ch-label">A</span>The <code>lts</code> tag is deprecated</button>
+    <button class="choice" type="button"><span class="ch-label">B</span>Slim images have no Node runtime</button>
+    <button class="choice" type="button" data-correct><span class="ch-label">C</span>A rebuild can silently move you to a new Node major version and Debian release</button>
+    <button class="choice" type="button"><span class="ch-label">D</span>It only works on arm64</button>
+  </div>
+  <div class="qfeedback"><div class="fb-right"><strong>Right.</strong> <code>lts</code> moves when a new LTS arrives, and the default distro moves too. Pin both: <code>node:24-bookworm-slim</code>. Teams that need exact rebuilds also pin the digest (<code>@sha256:…</code>).</div><div class="fb-wrong"><strong>Not quite.</strong> The tag works fine on all platforms. The risk is that it's a moving target: the next build can bring a new Node major and a new OS without any change in your code.</div></div>
+</div>
+</section>
+
+<!-- ============================================================ 05 -->
+<section class="section" id="debian" aria-labelledby="debian-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">05</div><div><h2 class="section-title" id="debian-t">Full &amp; Slim: the Debian (glibc) images</h2><div class="section-subtitle">The compatible choice</div><div class="deps"><span>Builds on</span><a href="#family">Chapter 4</a></div></div></div>
+
+<h3>node:24, the full image</h3>
+<div class="read">
+<p>The default tag is built on <code>buildpack-deps</code>: Debian plus compilers (<code>gcc</code>, <code>g++</code>, <code>make</code>), <code>git</code>, <code>curl</code> and dozens of <code>-dev</code> libraries. It's designed so that <code>npm install</code> can compile almost any native module with zero extra setup.</p>
+<p>That's exactly why you don't want it in production: none of those tools are needed to <em>run</em> your app, but all of them get shipped, scanned and flagged. Use the full image as a <strong>build stage</strong>, or in CI, then throw it away.</p>
+</div>
+
+<h3>node:24-slim, the production default</h3>
+<div class="read">
+<p>Slim contains only the minimal packages needed to run <code>node</code>. You still get <code>bash</code>, <code>apt</code> and glibc, so every npm prebuilt binary works and you can debug inside the container. If you're not sure what to pick, pick this.</p>
+</div>
+
+<div class="code-wrap"><div class="code-header"><span class="code-label">Dockerfile · production on slim</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-kw">FROM</span> node:24-bookworm-slim
+
+<span class="k-com"># Need an OS package? Install it in ONE layer and clean the apt cache</span>
+<span class="k-kw">RUN</span> apt-get update \
+ &amp;&amp; apt-get install -y --no-install-recommends ca-certificates curl \
+ &amp;&amp; rm -rf /var/lib/apt/lists/*
+
+<span class="k-kw">ENV</span> NODE_ENV=production
+<span class="k-kw">WORKDIR</span> /app
+<span class="k-kw">COPY</span> --chown=node:node package*.json ./
+<span class="k-kw">RUN</span> npm ci --omit=dev
+<span class="k-kw">COPY</span> --chown=node:node . .
+
+<span class="k-com"># Official Node images already have a non-root user called "node"</span>
+<span class="k-kw">USER</span> node
+<span class="k-kw">EXPOSE</span> 3000
+<span class="k-kw">CMD</span> [<span class="k-str">"node"</span>, <span class="k-str">"server.js"</span>]</pre></div>
+
+<div class="read">
+<ul>
+  <li><code>--no-install-recommends</code> stops apt from pulling "nice to have" packages you didn't ask for.</li>
+  <li><code>rm -rf /var/lib/apt/lists/*</code> deletes the package index, which you don't need after installing. It has to be in the <strong>same</strong> <code>RUN</code>, or the files stay in the earlier layer.</li>
+  <li><code>USER node</code>: every official Node image includes a <code>node</code> user (uid 1000). Running as root inside a container is a bad default.</li>
+</ul>
+</div>
+
+<h3>bookworm or trixie?</h3>
+<div class="read">
+<p>Both are fine for Node 24. <strong>bookworm</strong> (Debian 12, glibc 2.36) is the older, very well tested release. <strong>trixie</strong> (Debian 13, glibc 2.41) is newer with newer packages. What matters most is <strong>consistency</strong>: build and run on the same release. If your final stage is <code>distroless/nodejs24-debian13</code>, use <code>trixie</code> for the build stage (chapter 8).</p>
+</div>
+
+<div class="quiz" data-quiz>
+  <div class="quiz-head">Quick check · Chapter 5</div>
+  <div class="quiz-q">Why does this layer still leave the apt cache in the image?<br><code>RUN apt-get update &amp;&amp; apt-get install -y curl</code><br><code>RUN rm -rf /var/lib/apt/lists/*</code></div>
+  <div class="choices">
+    <button class="choice" type="button" data-correct><span class="ch-label">A</span>Each RUN is a layer. Deleting in a later layer hides the files but they still exist in the earlier one</button>
+    <button class="choice" type="button"><span class="ch-label">B</span><code>rm</code> doesn't work inside Docker builds</button>
+    <button class="choice" type="button"><span class="ch-label">C</span>apt recreates the cache on every container start</button>
+    <button class="choice" type="button"><span class="ch-label">D</span>Slim images don't allow deleting files</button>
+  </div>
+  <div class="qfeedback"><div class="fb-right"><strong>Right.</strong> Layers only add. A later delete just marks the files hidden. Clean up inside the same <code>RUN</code> that created the files.</div><div class="fb-wrong"><strong>Not quite.</strong> <code>rm</code> works, but layers are additive: the earlier layer still contains the cache and still counts toward image size. Combine install and cleanup in one <code>RUN</code>.</div></div>
+</div>
+</section>
+
+<!-- ============================================================ 06 -->
+<section class="section" id="alpine" aria-labelledby="alpine-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">06</div><div><h2 class="section-title" id="alpine-t">Alpine: small, musl, a little different</h2><div class="section-subtitle">Great when it works. Know the gotchas before you ship it.</div><div class="deps"><span>Builds on</span><a href="#glibc-musl">Chapter 3</a></div></div></div>
+
+<div class="read">
+<p>Alpine Linux is built from two small pieces: <strong>musl</strong> as the C library and <strong>BusyBox</strong>, a single binary that provides <code>sh</code>, <code>ls</code>, <code>wget</code> and other basic commands. Its package manager is <code>apk</code>. The bare <code>alpine</code> image is only a few MB.</p>
+<p>The Node Alpine image runs a Node binary compiled against musl. Things that change compared with slim:</p>
+<ul>
+  <li><strong>No bash.</strong> Use <code>sh</code>: <code>docker exec -it api sh</code>. Scripts with bash-only syntax break.</li>
+  <li><strong>No git.</strong> A dependency installed from a git URL fails during <code>npm ci</code> unless you <code>apk add git</code> in the build stage.</li>
+  <li><strong>Native modules</strong> need a musl prebuild, or compiling from source with <code>python3</code>, <code>make</code> and <code>g++</code>.</li>
+  <li><strong>Package names differ.</strong> It's <code>apk add</code>, not <code>apt-get install</code>, and names don't always match Debian's.</li>
+</ul>
+</div>
+
+<div class="code-wrap"><div class="code-header"><span class="code-label">Dockerfile · Alpine with a native module that must compile</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-com"># ---- build stage: has compilers ----</span>
+<span class="k-kw">FROM</span> node:24-alpine3.24 <span class="k-kw">AS</span> deps
+<span class="k-kw">RUN</span> apk add --no-cache python3 make g++     <span class="k-com"># what node-gyp needs</span>
+<span class="k-kw">WORKDIR</span> /app
+<span class="k-kw">COPY</span> package*.json ./
+<span class="k-kw">RUN</span> npm ci --omit=dev
+
+<span class="k-com"># ---- runtime: same Alpine, no compilers ----</span>
+<span class="k-kw">FROM</span> node:24-alpine3.24
+<span class="k-kw">ENV</span> NODE_ENV=production
+<span class="k-kw">WORKDIR</span> /app
+<span class="k-kw">COPY</span> --from=deps --chown=node:node /app/node_modules ./node_modules
+<span class="k-kw">COPY</span> --chown=node:node . .
+<span class="k-kw">USER</span> node
+<span class="k-kw">CMD</span> [<span class="k-str">"node"</span>, <span class="k-str">"server.js"</span>]</pre></div>
+<p class="cap"><code>apk add --no-cache</code> fetches the index, installs, and keeps no cache, so there's nothing to clean up afterwards. Both stages use the same Alpine version, so the compiled module matches the runtime's musl.</p>
+
+<h3>gcompat: a band-aid, not a fix</h3>
+<div class="read">
+<p>The Node image docs suggest <code>apk add gcompat</code> for apps built on glibc. It's a small compatibility layer that lets <em>some</em> glibc binaries run on musl. Treat it as a last resort: it covers common functions, not all of glibc, so things can still fail at runtime in code paths you didn't test. If you need glibc, use a glibc image.</p>
+</div>
+
+<h3>When Alpine is a good choice</h3>
+<ul class="checklist">
+  <li>Your dependencies are pure JavaScript, or every native one ships a musl build</li>
+  <li>You build and test on the same Alpine image you ship (never <code>node_modules</code> from a laptop)</li>
+  <li>You use a current Alpine (3.18 or newer), which has musl's DNS TCP fallback</li>
+  <li>The app isn't CPU-heavy or allocation-heavy across many threads</li>
+</ul>
+
+<div class="warn"><span class="note-icon">⚠️</span><p><strong>Kubernetes and DNS:</strong> many old "Alpine breaks DNS in K8s" blog posts are about musl before 1.2.4, which couldn't retry large DNS answers over TCP. That's fixed in Alpine 3.18+. musl still handles the search-domain list differently from glibc, so DNS tweaks like lowering <code>ndots</code> can behave differently on Alpine. Test before you tune.</p></div>
+
+<div class="quiz" data-quiz>
+  <div class="quiz-head">Quick check · Chapter 6</div>
+  <div class="quiz-q">Your Alpine container starts but <code>docker exec -it api bash</code> fails. What do you run instead?</div>
+  <div class="choices">
+    <button class="choice" type="button"><span class="ch-label">A</span><code>docker exec -it api zsh</code></button>
+    <button class="choice" type="button" data-correct><span class="ch-label">B</span><code>docker exec -it api sh</code></button>
+    <button class="choice" type="button"><span class="ch-label">C</span>Rebuild on <code>node:24</code> to get a shell</button>
+    <button class="choice" type="button"><span class="ch-label">D</span><code>docker attach api</code></button>
+  </div>
+  <div class="qfeedback"><div class="fb-right"><strong>Right.</strong> Alpine has BusyBox <code>sh</code>, not bash. If you really need bash, <code>apk add bash</code>, but you rarely do.</div><div class="fb-wrong"><strong>Not quite.</strong> Alpine ships BusyBox's <code>sh</code>. <code>docker attach</code> connects to the main process (node), not a shell.</div></div>
+</div>
+</section>
+
+<!-- ============================================================ 07 -->
+<section class="section" id="distroless" aria-labelledby="dl-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">07</div><div><h2 class="section-title" id="dl-t">Distroless: nothing but your app and its runtime</h2><div class="section-subtitle">No shell, no package manager, no npm</div><div class="deps"><span>Builds on</span><a href="#debian">Chapter 5</a></div></div></div>
+
+<div class="read">
+<p>Google's <strong>distroless</strong> images are built from Debian packages, but they keep only what a program needs to run: glibc, CA certificates, timezone data, a few config files and, for the Node image, the <code>node</code> binary. There's no <code>sh</code>, no <code>apt</code>, no <code>ls</code>, and no <code>npm</code>.</p>
+<p>The idea: an attacker who gets code execution in your app finds no shell to spawn and no package manager to download tools with. Scanners also have far fewer packages to flag, so your CVE report gets much shorter.</p>
+</div>
+
+<div class="tw"><table class="compare">
+  <thead><tr><th>Tag</th><th>What you get</th></tr></thead>
+  <tbody>
+    <tr><td><code>gcr.io/distroless/nodejs24-debian13</code></td><td>Node 24 on Debian 13 (glibc 2.41), runs as root</td></tr>
+    <tr><td><code>…:nonroot</code></td><td>Same, but runs as user <code>nonroot</code> (uid 65532). Use this one</td></tr>
+    <tr><td><code>…:debug</code></td><td>Adds a BusyBox shell at <code>/busybox/sh</code> for troubleshooting. Never ship it</td></tr>
+    <tr><td><code>…:debug-nonroot</code></td><td>Debug shell, non-root user</td></tr>
+  </tbody>
+</table></div>
+<p class="cap">Node 22, 24 and 26 are available as <code>nodejs22-debian13</code>, <code>nodejs24-debian13</code> and <code>nodejs26-debian13</code>, matching the Node LTS lines.</p>
+
+<h3>Three things that surprise everyone</h3>
+<div class="read">
+<ol>
+  <li><strong>The entrypoint is already <code>node</code>.</strong> So <code>CMD</code> is only the script path: <code>CMD ["dist/server.js"]</code>. Writing <code>CMD ["node", "server.js"]</code> makes it run <code>node node server.js</code>, which tries to load a file called <code>node</code>.</li>
+  <li><strong>There's no npm.</strong> <code>CMD ["npm", "start"]</code> can't work. Run the file directly. As a bonus, Node then receives <code>SIGTERM</code> itself, instead of npm sitting in between.</li>
+  <li><strong>No shell means no shell form.</strong> <code>RUN</code> commands and shell-form <code>CMD node server.js</code> both need <code>/bin/sh</code>. All work happens in the build stage; the distroless stage only <code>COPY</code>s.</li>
+</ol>
+</div>
+
+<div class="code-wrap"><div class="code-header"><span class="code-label">Dockerfile · runtime stage on distroless</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-kw">FROM</span> gcr.io/distroless/nodejs24-debian13:nonroot
+<span class="k-kw">WORKDIR</span> /app
+<span class="k-kw">ENV</span> NODE_ENV=production
+<span class="k-kw">COPY</span> --from=build /app/node_modules ./node_modules
+<span class="k-kw">COPY</span> --from=build /app/dist ./dist
+<span class="k-kw">EXPOSE</span> 3000
+<span class="k-kw">CMD</span> [<span class="k-str">"dist/server.js"</span>]   <span class="k-com"># entrypoint is already node</span></pre></div>
+
+<h3>Debugging without a shell</h3>
+<div class="code-wrap"><div class="code-header"><span class="code-label">terminal</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-pr">$ </span>docker exec -it api sh
+<span class="k-err">OCI runtime exec failed: exec failed: unable to start container process:</span>
+<span class="k-err">exec: "sh": executable file not found in $PATH</span>
+
+<span class="k-com"># Option 1: rebuild with the :debug tag while you investigate</span>
+<span class="k-pr">$ </span>docker run -it --entrypoint=/busybox/sh my-api:debug
+
+<span class="k-com"># Option 2 (Kubernetes): attach a temporary debug container to the pod</span>
+<span class="k-pr">$ </span>kubectl debug -it pod/api-7d9f --image=busybox --target=api</pre></div>
+<div class="read"><p>Most of the time you don't need a shell at all. Logs (<code>docker logs</code>), metrics and a good <code>/health</code> endpoint tell you more than poking around a running container.</p></div>
+
+<h3>HEALTHCHECK without curl</h3>
+<div class="read"><p>There's no <code>curl</code> or <code>wget</code>, so write the health check in Node. The node binary in distroless lives at <code>/nodejs/bin/node</code>:</p></div>
+<div class="pair">
+<div class="code-wrap"><div class="code-header"><span class="code-label">healthcheck.js</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-fn">fetch</span>(<span class="k-str">"http://127.0.0.1:3000/health"</span>)
+  .<span class="k-fn">then</span>(r =&gt; process.<span class="k-fn">exit</span>(r.ok ? <span class="k-num">0</span> : <span class="k-num">1</span>))
+  .<span class="k-fn">catch</span>(() =&gt; process.<span class="k-fn">exit</span>(<span class="k-num">1</span>));</pre></div>
+<div class="code-wrap"><div class="code-header"><span class="code-label">Dockerfile</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-kw">COPY</span> healthcheck.js ./
+<span class="k-kw">HEALTHCHECK</span> --interval=30s --timeout=3s \
+  <span class="k-kw">CMD</span> [<span class="k-str">"/nodejs/bin/node"</span>, <span class="k-str">"healthcheck.js"</span>]</pre></div>
+</div>
+
+<div class="quiz" data-quiz>
+  <div class="quiz-head">Quick check · Chapter 7</div>
+  <div class="quiz-q">The last line of your distroless Dockerfile is <code>CMD ["npm", "run", "start"]</code>. What happens?</div>
+  <div class="choices">
+    <button class="choice" type="button"><span class="ch-label">A</span>It works, npm is bundled with node</button>
+    <button class="choice" type="button" data-correct><span class="ch-label">B</span>It fails: the entrypoint is node, so node tries to run a file called "npm", and npm isn't in the image anyway</button>
+    <button class="choice" type="button"><span class="ch-label">C</span>Docker falls back to the shell form</button>
+    <button class="choice" type="button"><span class="ch-label">D</span>It runs, but as root</button>
+  </div>
+  <div class="qfeedback"><div class="fb-right"><strong>Right.</strong> Distroless Node ships only the node binary, and its entrypoint is node. Use <code>CMD ["dist/server.js"]</code>.</div><div class="fb-wrong"><strong>Not quite.</strong> Distroless Node has no npm and no shell to fall back to. Since the entrypoint is node, <code>CMD</code> should just be the script path.</div></div>
+</div>
+</section>
+
+<!-- ============================================================ 08 -->
+<section class="section" id="multistage" aria-labelledby="ms-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">08</div><div><h2 class="section-title" id="ms-t">Build fat, ship thin</h2><div class="section-subtitle">The production pattern, and the one libc rule that keeps it working</div><div class="deps"><span>Builds on</span><a href="#debian">Chapter 5</a><a href="#distroless">Chapter 7</a></div></div></div>
+
+<div class="read"><p>You now have images that are great for <em>building</em> (they have compilers, npm, a shell) and images that are great for <em>running</em> (small, no tools). A multi-stage build uses both: do the work in a big image, then copy only the results into a small one.</p></div>
+
+<div class="flow" role="img" aria-label="Three stages. deps on node:24-trixie-slim runs npm ci with production dependencies only. build on node:24-trixie-slim runs npm ci with all dependencies and npm run build to produce dist. runtime on distroless nodejs24-debian13 nonroot receives node_modules from deps and dist from build.">
+  <div class="stage" style="--sc:var(--deb)"><div class="stage-h"><b>deps</b>node:24-trixie-slim</div><div class="stage-b"><ul><li><code>npm ci --omit=dev</code></li><li>Production <code>node_modules</code> only</li></ul></div></div>
+  <div class="arr">→</div>
+  <div class="stage" style="--sc:#7E1238"><div class="stage-h"><b>build</b>node:24-trixie-slim</div><div class="stage-b"><ul><li><code>npm ci</code> (with dev deps)</li><li><code>npm run build</code> → <code>dist/</code></li></ul></div></div>
+  <div class="arr">→</div>
+  <div class="stage" style="--sc:var(--dl)"><div class="stage-h"><b>runtime</b>distroless nodejs24-debian13</div><div class="stage-b"><ul><li>gets <code>node_modules</code> from deps</li><li>gets <code>dist/</code> from build</li><li>nothing else</li></ul></div></div>
+</div>
+
+<div class="code-wrap"><div class="code-header"><span class="code-label">Dockerfile · TypeScript API → distroless</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-com"># syntax=docker/dockerfile:1</span>
+
+<span class="k-com"># 1) production dependencies only</span>
+<span class="k-kw">FROM</span> node:24-trixie-slim <span class="k-kw">AS</span> deps
+<span class="k-kw">WORKDIR</span> /app
+<span class="k-kw">COPY</span> package*.json ./
+<span class="k-kw">RUN</span> npm ci --omit=dev
+
+<span class="k-com"># 2) compile TypeScript (needs dev dependencies)</span>
+<span class="k-kw">FROM</span> node:24-trixie-slim <span class="k-kw">AS</span> build
+<span class="k-kw">WORKDIR</span> /app
+<span class="k-kw">COPY</span> package*.json ./
+<span class="k-kw">RUN</span> npm ci
+<span class="k-kw">COPY</span> . .
+<span class="k-kw">RUN</span> npm run build
+
+<span class="k-com"># 3) runtime: same Debian 13 / glibc 2.41 as the stages above</span>
+<span class="k-kw">FROM</span> gcr.io/distroless/nodejs24-debian13:nonroot
+<span class="k-kw">WORKDIR</span> /app
+<span class="k-kw">ENV</span> NODE_ENV=production
+<span class="k-kw">COPY</span> --from=deps  /app/node_modules ./node_modules
+<span class="k-kw">COPY</span> --from=build /app/dist ./dist
+<span class="k-kw">EXPOSE</span> 3000
+<span class="k-kw">CMD</span> [<span class="k-str">"dist/server.js"</span>]</pre></div>
+
+<div class="concept"><div class="concept-label">The libc rule</div><p><strong>Every stage that produces files for the final image must use the same libc family as the final image.</strong> Debian build → distroless runtime is fine (glibc → glibc). Alpine build → Alpine runtime is fine (musl → musl). Mixing them is how native modules break.</p><p>Within glibc there's a second rule: <strong>build on the same or an older glibc than you run on.</strong> glibc is backward compatible only. A module built on trixie (2.41) can fail on a bookworm runtime (2.36), but the reverse works.</p></div>
+
+<div class="pair">
+<div class="code-wrap"><div class="code-header"><span class="code-label">✗ Mixed libc: breaks native modules</span></div><pre><span class="k-kw">FROM</span> node:24-alpine <span class="k-kw">AS</span> deps     <span class="k-com"># musl</span>
+<span class="k-kw">RUN</span> npm ci --omit=dev
+<span class="k-kw">FROM</span> gcr.io/distroless/nodejs24-debian13
+<span class="k-kw">COPY</span> --from=deps /app/node_modules …
+<span class="k-com"># glibc runtime, musl binaries → crash</span></pre></div>
+<div class="code-wrap"><div class="code-header"><span class="code-label">✗ Newer glibc at build than at run</span></div><pre><span class="k-kw">FROM</span> node:24-trixie-slim <span class="k-kw">AS</span> deps <span class="k-com"># 2.41</span>
+<span class="k-kw">RUN</span> npm ci --omit=dev
+<span class="k-kw">FROM</span> node:24-bookworm-slim       <span class="k-com"># 2.36</span>
+<span class="k-kw">COPY</span> --from=deps /app/node_modules …
+<span class="k-com"># anything compiled from source can need GLIBC_2.38+ → crash</span></pre></div>
+</div>
+<p class="cap">Pure-JS dependencies survive both mistakes, which is why these bugs show up late: the day someone adds <code>sharp</code> or <code>bcrypt</code>.</p>
+
+<div class="quiz" data-quiz>
+  <div class="quiz-head">Quick check · Chapter 8</div>
+  <div class="quiz-q">Your final stage is <code>gcr.io/distroless/nodejs24-debian13</code>. Which build stage is the safest match?</div>
+  <div class="choices">
+    <button class="choice" type="button"><span class="ch-label">A</span><code>node:24-alpine</code>, because it's smallest</button>
+    <button class="choice" type="button" data-correct><span class="ch-label">B</span><code>node:24-trixie-slim</code>: same Debian 13 and the same glibc</button>
+    <button class="choice" type="button"><span class="ch-label">C</span>Any image, since the final stage decides everything</button>
+    <button class="choice" type="button"><span class="ch-label">D</span><code>scratch</code></button>
+  </div>
+  <div class="qfeedback"><div class="fb-right"><strong>Right.</strong> Same distro release, same glibc version, so any compiled module built there runs in the final stage.</div><div class="fb-wrong"><strong>Not quite.</strong> Build stage size doesn't matter since it's thrown away. What matters is that the files it produces match the final image's libc. Debian 13 slim matches distroless debian13.</div></div>
+</div>
+</section>
+
+<!-- ============================================================ 09 -->
+<section class="section" id="beyond" aria-labelledby="beyond-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">09</div><div><h2 class="section-title" id="beyond-t">Scratch &amp; hardened images</h2><div class="section-subtitle">The two ends of "smaller and safer"</div><div class="deps"><span>Builds on</span><a href="#distroless">Chapter 7</a></div></div></div>
+
+<h3>scratch: the empty image</h3>
+<div class="read">
+<p><code>FROM scratch</code> is a completely empty filesystem. Not even libc. It only works for <strong>statically linked</strong> binaries, which carry everything inside them. Go and Rust services often ship this way. Node can't, because the <code>node</code> binary is dynamically linked to libc (chapter 2). For Node, distroless is as small as it practically gets.</p>
+</div>
+
+<h3>Hardened images</h3>
+<div class="read">
+<p>A newer category: images rebuilt from source with as few packages as possible, patched quickly, and shipped with an SBOM (a list of every package inside) and signed provenance. Two you'll see in job descriptions:</p>
+</div>
+<div class="tw"><table class="compare">
+  <thead><tr><th>Image</th><th>What it is</th><th>Node tags</th></tr></thead>
+  <tbody>
+    <tr><td>Docker Hardened Images</td><td>Made free and open source (Apache 2.0) in December 2025. Debian- and Alpine-based variants. Pull after <code>docker login dhi.io</code></td><td><code>dhi.io/node:24</code> (runtime)<br><code>dhi.io/node:24-dev</code> (build stage)</td></tr>
+    <tr><td>Chainguard</td><td>Built on Wolfi, a glibc-based "undistro" made for containers. The <code>latest</code> tag is free; pinned versions need a subscription</td><td><code>cgr.dev/chainguard/node:latest</code><br><code>…:latest-dev</code> (has a shell and npm)</td></tr>
+  </tbody>
+</table></div>
+<div class="read"><p>Same pattern as distroless: a <code>-dev</code> image with tools for building, a minimal image for running. The concepts on this page carry over unchanged.</p></div>
+
+<div class="tip"><span class="note-icon">✅</span><p><strong>Compare for yourself:</strong> scan two candidates and compare the counts. <code>docker scout quickview node:24-slim</code> vs <code>docker scout quickview node:24-alpine</code>, or <code>trivy image node:24</code>. Seeing the CVE count drop is the most convincing demo of this topic.</p></div>
+</section>
+
+<!-- ============================================================ 10 -->
+<section class="section" id="choose" aria-labelledby="choose-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">10</div><div><h2 class="section-title" id="choose-t">Choosing an image</h2><div class="section-subtitle">Answer four questions, get a FROM line and the reasons behind it</div><div class="deps"><span>Builds on</span><a href="#multistage">Chapter 8</a></div></div></div>
+
+<div class="picker" id="picker" aria-labelledby="picker-t">
+  <h4 id="picker-t">Base image picker</h4>
+  <div class="pq" data-q="native"><div class="pq-t">1. Does your app use native modules? (sharp, bcrypt, canvas…)</div><div class="opts"><button class="opt" type="button" data-v="no" aria-pressed="true">No, pure JS</button><button class="opt" type="button" data-v="yes" aria-pressed="false">Yes</button><button class="opt" type="button" data-v="unsure" aria-pressed="false">Not sure</button></div></div>
+  <div class="pq" data-q="shell"><div class="pq-t">2. Do you need a shell or apt/apk inside the running container?</div><div class="opts"><button class="opt" type="button" data-v="yes" aria-pressed="true">Yes</button><button class="opt" type="button" data-v="no" aria-pressed="false">No, logs are enough</button></div></div>
+  <div class="pq" data-q="priority"><div class="pq-t">3. What matters most?</div><div class="opts"><button class="opt" type="button" data-v="compat" aria-pressed="true">Nothing breaks</button><button class="opt" type="button" data-v="size" aria-pressed="false">Smallest image</button><button class="opt" type="button" data-v="security" aria-pressed="false">Fewest CVEs</button></div></div>
+  <div class="pq" data-q="load"><div class="pq-t">4. What kind of workload?</div><div class="opts"><button class="opt" type="button" data-v="api" aria-pressed="true">Normal API / web app</button><button class="opt" type="button" data-v="heavy" aria-pressed="false">CPU-heavy, many threads</button></div></div>
+  <div class="presult" id="presult" aria-live="polite"></div>
+</div>
+
+<h3>The short version</h3>
+<div class="tw"><table class="compare wide">
+  <thead><tr><th>Situation</th><th>Build stage</th><th>Runtime stage</th></tr></thead>
+  <tbody>
+    <tr><td>Learning / don't know yet</td><td colspan="2"><code>node:24-bookworm-slim</code> single stage</td></tr>
+    <tr><td>Production API, want a shell</td><td><code>node:24-bookworm-slim</code></td><td><code>node:24-bookworm-slim</code></td></tr>
+    <tr><td>Production API, locked down</td><td><code>node:24-trixie-slim</code></td><td><code>gcr.io/distroless/nodejs24-debian13:nonroot</code></td></tr>
+    <tr><td>Size-critical, pure JS, tested on musl</td><td><code>node:24-alpine3.24</code></td><td><code>node:24-alpine3.24</code></td></tr>
+    <tr><td>Native modules that compile</td><td><code>node:24-bookworm</code> (full)</td><td><code>node:24-bookworm-slim</code></td></tr>
+    <tr><td>React/Vite frontend</td><td><code>node:24-alpine</code> or slim (just builds static files)</td><td><code>nginx:alpine</code>, no Node at all</td></tr>
+  </tbody>
+</table></div>
+<p class="cap">The frontend row is a nice detail: a built React app is just HTML, CSS and JS files, so the final image doesn't need Node and the libc question disappears.</p>
+</section>
+
+<!-- ============================================================ A -->
+<section class="section" id="errors" aria-labelledby="errors-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">A</div><div><h2 class="section-title" id="errors-t">Error decoder</h2><div class="section-subtitle">Paste-able errors students hit, and what they really mean</div></div></div>
+
+<details class="iq err"><summary><span class="tagx">musl</span>Error loading shared library ld-linux-x86-64.so.2: No such file or directory (needed by …/binding.node)</summary><div class="iq-a">
+<p><strong>Meaning:</strong> a native module built for glibc is being loaded on Alpine. Its loader doesn't exist there.</p>
+<p><strong>Fix:</strong> run <code>npm ci</code> inside the Alpine image (not on your laptop), make sure <code>node_modules</code> is in <code>.dockerignore</code>, and check every stage is Alpine. If the package has no musl build, switch to a slim image.</p></div></details>
+
+<details class="iq err"><summary><span class="tagx">musl</span>Error relocating …/binding.node: __snprintf_chk: symbol not found</summary><div class="iq-a">
+<p><strong>Meaning:</strong> the loader was found (maybe via <code>gcompat</code>), but the module calls a glibc-only function that musl doesn't have.</p>
+<p><strong>Fix:</strong> same as above. This is the "gcompat is a band-aid" case.</p></div></details>
+
+<details class="iq err"><summary><span class="tagx">sharp</span>Could not load the "sharp" module using the linuxmusl-x64 runtime</summary><div class="iq-a">
+<p><strong>Meaning:</strong> sharp is running on musl, but only the glibc package (<code>@img/sharp-linux-x64</code>) was installed.</p>
+<p><strong>Fix:</strong> reinstall inside the Alpine image. If you deliberately install on one platform for another, sharp's docs show flags like <code>npm install --os=linux --cpu=x64 --libc=musl sharp</code>.</p></div></details>
+
+<details class="iq err"><summary><span class="tagx">glibc</span>/lib/x86_64-linux-gnu/libc.so.6: version `GLIBC_2.38' not found (required by …)</summary><div class="iq-a">
+<p><strong>Meaning:</strong> a binary was built against a newer glibc than the image you run it on.</p>
+<p><strong>Fix:</strong> build on the same or older Debian than you run on (bookworm → bookworm, trixie → trixie or debian13 distroless).</p></div></details>
+
+<details class="iq err"><summary><span class="tagx">loader</span>exec /app/tool: no such file or directory (but the file is there)</summary><div class="iq-a">
+<p><strong>Meaning:</strong> the binary's dynamic loader is missing. Usually a glibc binary on Alpine, or a dynamically linked binary in <code>scratch</code>.</p>
+<p><strong>Fix:</strong> use an image with the right libc, or build the binary statically.</p></div></details>
+
+<details class="iq err"><summary><span class="tagx">distroless</span>exec: "sh": executable file not found in $PATH</summary><div class="iq-a">
+<p><strong>Meaning:</strong> you tried <code>docker exec … sh</code>, or used a shell-form <code>CMD</code>, in a distroless image.</p>
+<p><strong>Fix:</strong> use exec-form <code>CMD ["dist/server.js"]</code>. To debug, use the <code>:debug</code> tag or <code>kubectl debug</code>.</p></div></details>
+
+<details class="iq err"><summary><span class="tagx">distroless</span>Error: Cannot find module '/app/node'</summary><div class="iq-a">
+<p><strong>Meaning:</strong> you wrote <code>CMD ["node", "server.js"]</code>. The entrypoint already is node, so node tried to run a file named <code>node</code>.</p>
+<p><strong>Fix:</strong> <code>CMD ["server.js"]</code>.</p></div></details>
+</section>
+
+<!-- ============================================================ B -->
+<section class="section" id="interview" aria-labelledby="iv-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">B</div><div><h2 class="section-title" id="iv-t">Interview questions</h2><div class="section-subtitle">Try to answer out loud before you open each one</div></div></div>
+
+<details class="iq"><summary><span class="iq-n">Q1</span>What is the difference between node:24, node:24-slim and node:24-alpine?</summary><div class="iq-a"><p>The full image is Debian plus build tools (compilers, git, curl), meant for building. Slim is minimal Debian with just what Node needs: glibc, bash, apt. Alpine uses Alpine Linux, with musl libc, BusyBox and apk. It's the smallest but has compatibility trade-offs.</p></div></details>
+<details class="iq"><summary><span class="iq-n">Q2</span>What is libc, and why does it matter in a container?</summary><div class="iq-a"><p>libc is the C standard library that programs use for system calls, memory, threads and DNS. Containers share the host kernel but bring their own libc from the image. Binaries are compiled against a specific libc, so a glibc binary may not run on a musl image.</p></div></details>
+<details class="iq"><summary><span class="iq-n">Q3</span>glibc vs musl: name three practical differences.</summary><div class="iq-a"><ul><li><strong>Compatibility:</strong> most prebuilt Linux binaries target glibc.</li><li><strong>DNS:</strong> the resolvers behave differently (TCP fallback only since musl 1.2.4, different search-list handling).</li><li><strong>Performance:</strong> musl's allocator can be slower under heavy multi-threaded allocation.</li></ul><p>Bonus: musl is smaller and simpler, which is why Alpine is small.</p></div></details>
+<details class="iq"><summary><span class="iq-n">Q4</span>Why might an app work locally but crash on node:alpine?</summary><div class="iq-a"><p>A native module (sharp, bcrypt…) was built or installed for glibc, often because <code>node_modules</code> was copied from the host, or a Debian build stage fed an Alpine runtime. On musl the compiled binary can't load.</p></div></details>
+<details class="iq"><summary><span class="iq-n">Q5</span>What is a distroless image, and what are its trade-offs?</summary><div class="iq-a"><p>An image with only the runtime and its dependencies: no shell, no package manager. Pros: smaller attack surface, fewer CVEs, small size. Cons: harder debugging (use <code>:debug</code> or <code>kubectl debug</code>), no shell-form commands, no npm, health checks must be written in Node.</p></div></details>
+<details class="iq"><summary><span class="iq-n">Q6</span>Why can't you use FROM scratch for a Node app?</summary><div class="iq-a"><p>scratch is empty, with no libc. The node binary is dynamically linked and needs libc and its loader at startup. scratch only suits statically linked binaries, such as many Go services.</p></div></details>
+<details class="iq"><summary><span class="iq-n">Q7</span>In a multi-stage build, what must the build and runtime stages agree on?</summary><div class="iq-a"><p>The libc family (glibc vs musl). With glibc, the build stage's glibc version should be the same or older than the runtime's, because glibc is backward compatible only. Best: the same distro release in both.</p></div></details>
+<details class="iq"><summary><span class="iq-n">Q8</span>How would you reduce a 1 GB Node image?</summary><div class="iq-a"><p>Switch from the full image to slim/Alpine/distroless; use a multi-stage build; <code>npm ci --omit=dev</code>; add a <code>.dockerignore</code> (node_modules, .git, tests); clean package caches in the same <code>RUN</code>. Then check with <code>docker history</code> which layer is still big.</p></div></details>
+<details class="iq"><summary><span class="iq-n">Q9</span>Why pin node:24-bookworm-slim instead of node:lts?</summary><div class="iq-a"><p>Floating tags move: <code>lts</code> changes Node major version, and the default distro changes release. Pinning keeps rebuilds predictable. For fully reproducible builds, pin the digest too.</p></div></details>
+<details class="iq"><summary><span class="iq-n">Q10</span>How do you check which libc an image uses?</summary><div class="iq-a"><p><code>ldd --version</code> (glibc prints GLIBC, musl prints "musl libc"), <code>cat /etc/os-release</code>, <code>ls /lib/ld-*</code>, or in Node <code>process.report.getReport().header.glibcVersionRuntime</code>.</p></div></details>
+</section>
+
+<!-- ============================================================ C -->
+<section class="section" id="cheatsheet" aria-labelledby="cs-t">
+<div class="section-header"><div class="section-num-big" aria-hidden="true">C</div><div><h2 class="section-title" id="cs-t">Cheat sheet</h2><div class="section-subtitle">Everything on one table</div></div></div>
+
+<div class="tw"><table class="compare wide">
+  <thead><tr><th>Image</th><th>libc</th><th>Shell</th><th>Pkg mgr</th><th>npm</th><th>Pull size</th><th>Best for</th></tr></thead>
+  <tbody>
+    <tr><td><code>node:24</code></td><td>glibc 2.36</td><td class="yes">bash</td><td>apt</td><td class="yes">yes</td><td class="num-col">~410 MB</td><td>Build stages, CI</td></tr>
+    <tr><td><code>node:24-slim</code></td><td>glibc 2.36</td><td class="yes">bash</td><td>apt</td><td class="yes">yes</td><td class="num-col">~81 MB</td><td>Safe production default</td></tr>
+    <tr><td><code>node:24-trixie-slim</code></td><td>glibc 2.41</td><td class="yes">bash</td><td>apt</td><td class="yes">yes</td><td class="num-col">~83 MB</td><td>Build stage for distroless debian13</td></tr>
+    <tr><td><code>node:24-alpine</code></td><td>musl</td><td class="mid">sh</td><td>apk</td><td class="yes">yes</td><td class="num-col">~62 MB</td><td>Small, pure-JS apps</td></tr>
+    <tr><td><code>distroless/nodejs24-debian13</code></td><td>glibc 2.41</td><td class="no">none</td><td class="no">none</td><td class="no">no</td><td class="num-col">≈ 45–50 MB</td><td>Locked-down runtime stage</td></tr>
+    <tr><td><code>scratch</code></td><td>none</td><td class="no">none</td><td class="no">none</td><td class="no">no</td><td class="num-col">0</td><td>Static binaries only (not Node)</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Commands to remember</h3>
+<div class="code-wrap"><div class="code-header"><span class="code-label">terminal</span><div class="code-btns"><button class="copy-btn" type="button" data-copy>Copy</button></div></div><pre><span class="k-com"># which libc?</span>
+docker run --rm IMAGE ldd --version
+<span class="k-com"># which libraries does a binary need?</span>
+docker run --rm IMAGE ldd /usr/local/bin/node
+<span class="k-com"># which distro?</span>
+docker run --rm IMAGE cat /etc/os-release
+<span class="k-com"># which layer is big?</span>
+docker history IMAGE
+<span class="k-com"># which platforms does a tag have?</span>
+docker buildx imagetools inspect node:24-slim
+<span class="k-com"># compare CVEs</span>
+docker scout quickview IMAGE</pre></div>
+
+<h3>Rules of thumb</h3>
+<ul class="checklist">
+  <li>Never ship the full <code>node:24</code> image. Build with it, ship something smaller</li>
+  <li>Pin the distro in the tag: <code>node:24-bookworm-slim</code>, not <code>node:lts</code></li>
+  <li><code>node_modules</code> goes in <code>.dockerignore</code>; install inside the image</li>
+  <li>Build and runtime stages share one libc family; glibc build ≤ glibc runtime</li>
+  <li>Alpine only after testing your native modules on musl</li>
+  <li>Distroless: <code>:nonroot</code> tag, exec-form <code>CMD ["file.js"]</code>, no npm</li>
+  <li>Run as non-root: <code>USER node</code> on official images, <code>:nonroot</code> on distroless</li>
+</ul>
+
+<h4>Sources for the numbers on this page</h4>
+<ul class="src-list">
+  <li><a href="https://hub.docker.com/_/node" target="_blank" rel="noopener">Docker Hub: node official image</a> (tags and compressed sizes)</li>
+  <li><a href="https://github.com/nodejs/docker-node" target="_blank" rel="noopener">nodejs/docker-node README</a> (image variants, musl support tier, gcompat)</li>
+  <li><a href="https://github.com/GoogleContainerTools/distroless" target="_blank" rel="noopener">GoogleContainerTools/distroless</a> (nodejs22/24/26-debian13 tags)</li>
+  <li><a href="https://www.openwall.com/lists/musl/2023/05/02/1" target="_blank" rel="noopener">musl 1.2.4 release notes</a> (DNS TCP fallback)</li>
+  <li><a href="https://sharp.pixelplumbing.com/install" target="_blank" rel="noopener">sharp installation docs</a> (glibc and musl prebuilds)</li>
+  <li><a href="https://www.docker.com/blog/docker-hardened-images-for-every-developer/" target="_blank" rel="noopener">Docker: free Docker Hardened Images</a></li>
+  <li><a href="https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule" target="_blank" rel="noopener">Node.js release schedule announcement</a></li>
+</ul>
+
+<footer><span>Sheryians Coding School · DevOps notes · Docker base images</span><span>December 2026</span></footer>
+</section>
+</main>
+</div>
+<div class="brand-badge" aria-hidden="true">Sheryians <span>Coding School</span></div>
+<div id="scoreChip" aria-live="polite">Quizzes <span class="c" id="scoreNum">0</span>/<span id="scoreTotal">0</span></div>
+
+<script>
+(function () {
+  /* ---------- copy buttons ---------- */
+  document.querySelectorAll('[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var pre = btn.closest('.code-wrap').querySelector('pre');
+      var text = pre.innerText.split('\n').map(function (l) { return l.replace(/^\$ /, ''); }).join('\n');
+      var done = function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy'; }, 1400); };
+      try {
+        navigator.clipboard.writeText(text).then(done, function () { fallback(text); done(); });
+      } catch (e) { fallback(text); done(); }
+    });
+  });
+  function fallback(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  /* ---------- quizzes ---------- */
+  var quizzes = document.querySelectorAll('[data-quiz]');
+  var correct = 0;
+  document.getElementById('scoreTotal').textContent = quizzes.length;
+  quizzes.forEach(function (q) {
+    var choices = q.querySelectorAll('.choice');
+    var fb = q.querySelector('.qfeedback');
+    var right = fb.querySelector('.fb-right');
+    var wrong = fb.querySelector('.fb-wrong');
+    choices.forEach(function (c) {
+      c.addEventListener('click', function () {
+        if (q.dataset.done) return;
+        q.dataset.done = '1';
+        var isRight = c.hasAttribute('data-correct');
+        choices.forEach(function (o) {
+          o.classList.add('locked');
+          o.setAttribute('aria-disabled', 'true');
+          if (o.hasAttribute('data-correct')) o.classList.add('correct');
+        });
+        if (!isRight) c.classList.add('wrong');
+        right.style.display = isRight ? 'block' : 'none';
+        wrong.style.display = isRight ? 'none' : 'block';
+        fb.classList.add('show');
+        if (isRight) { correct++; document.getElementById('scoreNum').textContent = correct; }
+      });
+    });
+  });
+
+  /* ---------- size bars ---------- */
+  var bars = document.querySelectorAll('#sizeBars .bar-fill');
+  var max = 0;
+  bars.forEach(function (b) { max = Math.max(max, parseFloat(b.dataset.mb)); });
+  function grow() { bars.forEach(function (b) { b.style.width = (parseFloat(b.dataset.mb) / max * 100).toFixed(1) + '%'; }); }
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { grow(); io.disconnect(); } }); }, { threshold: 0.3 });
+    io.observe(document.getElementById('sizeBars'));
+  } else { grow(); }
+
+  /* ---------- active nav ---------- */
+  var links = document.querySelectorAll('nav.side a[href^="#"]:not(.nav-sim)');
+  var map = {};
+  links.forEach(function (a) { map[a.getAttribute('href').slice(1)] = a; });
+  if ('IntersectionObserver' in window) {
+    var secIO = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (e.isIntersecting && map[e.target.id]) {
+          links.forEach(function (l) { l.classList.remove('active'); });
+          map[e.target.id].classList.add('active');
+        }
+      });
+    }, { rootMargin: '-30% 0px -60% 0px' });
+    document.querySelectorAll('.section[id]').forEach(function (s) { secIO.observe(s); });
+  }
+
+  /* ---------- picker ---------- */
+  var state = { native: 'no', shell: 'yes', priority: 'compat', load: 'api' };
+  document.querySelectorAll('.pq').forEach(function (pq) {
+    var key = pq.dataset.q;
+    pq.querySelectorAll('.opt').forEach(function (o) {
+      o.addEventListener('click', function () {
+        pq.querySelectorAll('.opt').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
+        o.setAttribute('aria-pressed', 'true');
+        state[key] = o.dataset.v;
+        render();
+      });
+    });
+  });
+
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function codeBlock(label, lines) {
+    return '<div class="code-wrap"><div class="code-header"><span class="code-label">' + label + '</span></div><pre>' + lines.map(esc).join('\n') + '</pre></div>';
+  }
+
+  function render() {
+    var pick, build, run, why = [], warn = '';
+    var native = state.native, shell = state.shell, pr = state.priority, heavy = state.load === 'heavy';
+    var alpineOk = native === 'no' && !heavy;
+
+    if (shell === 'no') {
+      pick = 'Distroless runtime, Debian 13 build stage';
+      build = 'node:24-trixie-slim'; run = 'gcr.io/distroless/nodejs24-debian13:nonroot';
+      why.push('No shell needed, so you can drop it and the package manager entirely.');
+      why.push('Distroless is glibc, so every npm prebuild works' + (native !== 'no' ? ', including your native modules.' : '.'));
+      why.push('The build stage is Debian 13 slim: same glibc 2.41 as the runtime.');
+      if (pr === 'security') why.push('For even fewer CVEs, Docker Hardened Images (dhi.io/node:24 with a -dev build stage) follow the same pattern.');
+    } else if (pr === 'size' && alpineOk) {
+      pick = 'Alpine, both stages';
+      build = 'node:24-alpine3.24'; run = 'node:24-alpine3.24';
+      why.push('Pure JS, so musl has nothing to break.');
+      why.push('About 20 MB smaller than slim, and you keep a shell (BusyBox sh) and apk.');
+      why.push('Pin the Alpine version so the base doesn\'t move under you.');
+    } else {
+      pick = 'Debian slim';
+      build = native === 'yes' ? 'node:24-bookworm' : 'node:24-bookworm-slim';
+      run = 'node:24-bookworm-slim';
+      why.push('glibc: every npm prebuilt binary works, so nothing breaks.');
+      why.push('You keep bash and apt for debugging.');
+      if (native === 'yes') why.push('The full image builds native modules from source if a prebuild is missing; slim runs them. Both are bookworm, so glibc matches.');
+      if (pr === 'size' && native !== 'no') warn = 'You picked "smallest", but with native modules Alpine is a gamble. Only switch after confirming each one ships a musl build.';
+      if (pr === 'size' && native === 'no' && heavy) warn = 'You picked "smallest", but for CPU-heavy, multi-threaded work musl\'s allocator can cost more than the ~20 MB you\'d save.';
+      if (pr === 'security') why.push('For fewer CVEs without losing the shell, scan with docker scout and keep the image rebuilt. If you can live without a shell, answer "No" to question 2.');
+    }
+    if (native === 'unsure') why.push('Not sure about native modules? Run: find node_modules -name "*.node". Any result means you have them.');
+
+    var lines;
+    if (build === run) {
+      lines = ['FROM ' + run, 'WORKDIR /app', 'COPY package*.json ./', 'RUN npm ci --omit=dev', 'COPY . .', 'USER node', 'CMD ["node", "server.js"]'];
+    } else if (run.indexOf('distroless') > -1) {
+      lines = ['FROM ' + build + ' AS build', 'WORKDIR /app', 'COPY package*.json ./', 'RUN npm ci --omit=dev', 'COPY . .', '', 'FROM ' + run, 'WORKDIR /app', 'COPY --from=build /app ./', 'CMD ["server.js"]'];
+    } else {
+      lines = ['FROM ' + build + ' AS build', 'WORKDIR /app', 'COPY package*.json ./', 'RUN npm ci --omit=dev', 'COPY . .', '', 'FROM ' + run, 'WORKDIR /app', 'COPY --from=build --chown=node:node /app ./', 'USER node', 'CMD ["node", "server.js"]'];
+    }
+
+    var html = '<div class="pr-t">Recommendation</div><div class="pr-pick">' + pick + '</div>';
+    html += '<ul>' + why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>';
+    if (warn) html += '<div class="note" style="margin:10px 0"><span class="note-icon">💡</span><p>' + esc(warn) + '</p></div>';
+    html += codeBlock('Starting Dockerfile', lines);
+    document.getElementById('presult').innerHTML = html;
+  }
+  render();
+})();
+</script>
+</body>
+</html>
